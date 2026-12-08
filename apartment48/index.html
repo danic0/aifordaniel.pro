@@ -111,6 +111,7 @@
   <button id="bMeas">מדידה</button>
   <button id="bRenderFast">רנדר מהיר</button>
   <button id="bRenderHQ">רנדר מלא</button>
+  <button id="bDenoise" class="on">ניקוי רעש</button>
   <button id="bShot">צילום תמונה</button>
 </div>
 
@@ -1414,6 +1415,12 @@ function renderFrame() {
   if (pathState.on && pathState.tracer) {
     const cfg = PT[pathState.mode], btn = ptBtn(pathState.mode);
     if (pathState.done) return;                         // target reached: hold the image, stop burning the GPU
+    if (pathState.denoise) {
+      const prog = Math.min(1, pathState.tracer.samples / cfg.target);
+      const u = pathState.denoise.material.uniforms;
+      u.sigma.value = 7 * (1 - prog) + 0.6;             // fade the denoiser out as the image converges
+      u.threshold.value = 0.02 + 0.12 * (1 - prog);
+    }
     pathState.tracer.renderSample();
     const s = Math.floor(pathState.tracer.samples);
     if (s >= cfg.target) { pathState.done = true; btn.textContent = 'הרנדר הושלם · לחץ לסיום'; }
@@ -1431,10 +1438,10 @@ $('bShot').onclick = () => {
 };
 /* ---- path-traced stills: a quick preview and a full quality render ---- */
 const PT = {
-  fast: { label: 'רנדר מהיר', target: 64,  bounces: 3, scale: 0.65, tiles: 1, note: 'תצוגה מהירה. מתייצבת תוך שניות.' },
-  hq:   { label: 'רנדר מלא',  target: 700, bounces: 10, scale: 1,    tiles: 3, note: 'רנדר מלא. ככל שתמתין יותר התמונה תהיה נקייה יותר.' }
+  fast: { label: 'רנדר מהיר', target: 48,  bounces: 3, scale: 0.8, tiles: 1, note: 'תצוגה מהירה. מתייצבת תוך שניות.' },
+  hq:   { label: 'רנדר מלא',  target: 400, bounces: 10, scale: 1,    tiles: 3, note: 'רנדר מלא. ככל שתמתין יותר התמונה תהיה נקייה יותר.' }
 };
-const pathState = { on: false, done: false, mode: null, tracer: null, env: null, hidden: [], saved: null };
+const pathState = { on: false, done: false, mode: null, tracer: null, env: null, hidden: [], saved: null, denoise: null, denoiseOn: true };
 function ptBtn(mode) { return $(mode === 'fast' ? 'bRenderFast' : 'bRenderHQ'); }
 function ptReset() {
   for (const m of ['fast', 'hq']) { ptBtn(m).classList.remove('on'); ptBtn(m).textContent = PT[m].label; }
@@ -1446,8 +1453,18 @@ async function startPathTrace(mode) {
   btn.classList.add('on'); btn.textContent = 'מכין...';
   try {
     if (!pathState.tracer) {
-      const { WebGLPathTracer } = await import('three-gpu-pathtracer');
+      const [{ WebGLPathTracer, DenoiseMaterial }, { FullScreenQuad }] =
+        await Promise.all([import('three-gpu-pathtracer'), import('three/addons/postprocessing/Pass.js')]);
       pathState.tracer = new WebGLPathTracer(renderer);
+      // edge-aware denoiser: a clean image after a few dozen samples instead of a few hundred
+      pathState.denoise = new FullScreenQuad(new DenoiseMaterial({ sigma: 3, threshold: 0.04, kSigma: 1 }));
+      pathState.tracer.renderToCanvasCallback = (target, rnd, quad) => {
+        const dq = pathState.denoise;
+        if (!pathState.denoiseOn) { const a = rnd.autoClear; rnd.autoClear = false; quad.render(rnd); rnd.autoClear = a; return; }
+        dq.material.map = target.texture;
+        dq.material.opacity = quad.material.opacity;
+        const a = rnd.autoClear; rnd.autoClear = false; dq.render(rnd); rnd.autoClear = a;
+      };
     }
     const pt = pathState.tracer;
     pt.bounces = cfg.bounces;
@@ -1478,6 +1495,12 @@ function stopPathTrace() {
 }
 $('bRenderFast').onclick = () => pathState.mode === 'fast' ? stopPathTrace() : startPathTrace('fast');
 $('bRenderHQ').onclick = () => pathState.mode === 'hq' ? stopPathTrace() : startPathTrace('hq');
+$('bDenoise').onclick = e => {
+  pathState.denoiseOn = !pathState.denoiseOn;
+  e.currentTarget.classList.toggle('on', pathState.denoiseOn);
+  if (pathState.on) pathState.done = false;              // redraw with the new setting
+  toast(pathState.denoiseOn ? 'ניקוי רעש פעיל' : 'ניקוי רעש כבוי');
+};
 controls.addEventListener('change', () => { if (pathState.on) { pathState.done = false; pathState.tracer.updateCamera(); } });
 
 addEventListener('resize', () => {
