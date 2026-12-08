@@ -109,7 +109,8 @@
   <button id="bNight">מצב לילה</button>
   <button id="bFx" class="on">אפקטים (AO)</button>
   <button id="bMeas">מדידה</button>
-  <button id="bRender">רנדר באיכות גבוהה</button>
+  <button id="bRenderFast">רנדר מהיר</button>
+  <button id="bRenderHQ">רנדר מלא</button>
   <button id="bShot">צילום תמונה</button>
 </div>
 
@@ -1387,56 +1388,75 @@ state.fx = !MOBILE;
 if (MOBILE) $('bFx').classList.remove('on');
 function renderFrame() {
   if (pathState.on && pathState.tracer) {
+    const cfg = PT[pathState.mode], btn = ptBtn(pathState.mode);
+    if (pathState.done) return;                         // target reached: hold the image, stop burning the GPU
     pathState.tracer.renderSample();
-    const s = Math.round(pathState.tracer.samples || ++pathState.samples);
-    if (s % 10 === 0 || s < 3) $('bRender').textContent = `עצור רנדר (${Math.min(s, PT_TARGET)}/${PT_TARGET})`;
+    const s = Math.floor(pathState.tracer.samples);
+    if (s >= cfg.target) { pathState.done = true; btn.textContent = 'הרנדר הושלם · לחץ לסיום'; }
+    else if (s % 4 === 0) btn.textContent = 'עצור (' + s + '/' + cfg.target + ')';
     return;
   }
   if (state.fx) composer.render(); else renderer.render(scene, camera);
 }
 $('bFx').onclick = e => { state.fx = !state.fx; e.currentTarget.classList.toggle('on', state.fx); };
 $('bShot').onclick = () => {
-  renderFrame();
+  if (pathState.on && pathState.tracer) pathState.tracer.renderSample();   // redraw into the canvas before grabbing it
+  else renderFrame();
   const a = document.createElement('a'); a.download = 'apartment48.png'; a.href = renderer.domElement.toDataURL('image/png'); a.click();
   toast('התמונה נשמרה');
 };
-/* ---- high quality render: progressive path tracing (loaded only when asked for) ---- */
-const PT_TARGET = 220;                       // samples; the image keeps refining until then
-const pathState = { on: false, tracer: null, samples: 0, hidden: [] };
-async function startPathTrace() {
-  const btn = $('bRender');
-  btn.classList.add('on'); btn.textContent = 'מכין רנדר...';
+/* ---- path-traced stills: a quick preview and a full quality render ---- */
+const PT = {
+  fast: { label: 'רנדר מהיר', target: 64,  bounces: 3, scale: 0.65, tiles: 1, note: 'תצוגה מהירה. מתייצבת תוך שניות.' },
+  hq:   { label: 'רנדר מלא',  target: 700, bounces: 10, scale: 1,    tiles: 3, note: 'רנדר מלא. ככל שתמתין יותר התמונה תהיה נקייה יותר.' }
+};
+const pathState = { on: false, done: false, mode: null, tracer: null, env: null, hidden: [], saved: null };
+function ptBtn(mode) { return $(mode === 'fast' ? 'bRenderFast' : 'bRenderHQ'); }
+function ptReset() {
+  for (const m of ['fast', 'hq']) { ptBtn(m).classList.remove('on'); ptBtn(m).textContent = PT[m].label; }
+}
+async function startPathTrace(mode) {
+  if (walk.active) { toast('צא מהסיור כדי לרנדר'); return; }
+  if (pathState.on) stopPathTrace();
+  const cfg = PT[mode], btn = ptBtn(mode);
+  btn.classList.add('on'); btn.textContent = 'מכין...';
   try {
     if (!pathState.tracer) {
       const { WebGLPathTracer, GradientEquirectTexture } = await import('three-gpu-pathtracer');
       pathState.tracer = new WebGLPathTracer(renderer);
-      pathState.tracer.bounces = 4;
-      pathState.tracer.renderScale = MOBILE ? 0.5 : 0.8;
-      const env = new GradientEquirectTexture();          // the tracer needs readable pixel data, not a canvas texture
+      const env = new GradientEquirectTexture();        // the tracer needs readable pixels, not a canvas texture
       env.topColor.set(0x9ec2e4); env.bottomColor.set(0xeae5db); env.update();
       pathState.env = env;
     }
+    const pt = pathState.tracer;
+    pt.bounces = cfg.bounces;
+    pt.renderScale = MOBILE ? Math.min(cfg.scale, 0.5) : cfg.scale;
+    pt.tiles.set(cfg.tiles, cfg.tiles);                 // split each frame into tiles so the page stays responsive
+    pt.multipleImportanceSampling = true;
+    pt.filterGlossyFactor = 0.5;                        // kills most of the bright speckles on metal and glass
+    pt.textureSize.set(2048, 2048);
     pathState.hidden = [G.labels, G.dims, G.ao, measG, mepRoot].filter(g => g.visible);
     pathState.hidden.forEach(g => g.visible = false);
     pathState.saved = { env: scene.environment, bg: scene.background };
     scene.environment = pathState.env; scene.background = pathState.env;
-    pathState.tracer.setScene(scene, camera);
-    pathState.samples = 0; pathState.on = true;
-    btn.textContent = 'עצור רנדר';
-    toast('רנדר באיכות גבוהה. התמונה משתפרת בהדרגה. כפתור צילום תמונה שומר אותה.');
+    pt.setScene(scene, camera);
+    pathState.on = true; pathState.done = false; pathState.mode = mode;
+    btn.textContent = 'עצור (0/' + cfg.target + ')';
+    toast(cfg.note + ' סיבוב המצלמה מתחיל מחדש. "צילום תמונה" שומר את התוצאה.');
   } catch (err) {
-    btn.classList.remove('on'); btn.textContent = 'רנדר באיכות גבוהה';
-    toast('הרנדר לא נתמך בדפדפן הזה');
+    ptReset(); toast('הרנדר לא נתמך בדפדפן הזה');
   }
 }
 function stopPathTrace() {
   if (!pathState.on) return;
-  pathState.on = false;
+  pathState.on = false; pathState.done = false; pathState.mode = null;
   pathState.hidden.forEach(g => g.visible = true); pathState.hidden = [];
   if (pathState.saved) { scene.environment = pathState.saved.env; scene.background = pathState.saved.bg; pathState.saved = null; }
-  $('bRender').classList.remove('on'); $('bRender').textContent = 'רנדר באיכות גבוהה';
+  ptReset();
 }
-$('bRender').onclick = () => { if (pathState.on) stopPathTrace(); else if (!walk.active) startPathTrace(); else toast('צא מהסיור כדי לרנדר'); };
+$('bRenderFast').onclick = () => pathState.mode === 'fast' ? stopPathTrace() : startPathTrace('fast');
+$('bRenderHQ').onclick = () => pathState.mode === 'hq' ? stopPathTrace() : startPathTrace('hq');
+controls.addEventListener('change', () => { if (pathState.on) { pathState.done = false; pathState.tracer.updateCamera(); } });
 
 addEventListener('resize', () => {
   camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); renderer.setSize(innerWidth, innerHeight); composer.setSize(innerWidth, innerHeight);
@@ -1455,8 +1475,7 @@ renderer.setAnimationLoop(now => {
       if (fly.t >= 1) fly = null;
     }
     controls.update();
-    if (pathState.on && pathState.tracer) pathState.tracer.updateCamera();
-  }
+    }
   updateTour(dt);
   renderFrame();
 });
