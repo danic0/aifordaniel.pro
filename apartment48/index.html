@@ -71,7 +71,8 @@
     "three/examples/jsm/": "https://cdn.jsdelivr.net/npm/three@0.169.0/examples/jsm/",
     "n8ao": "https://cdn.jsdelivr.net/npm/n8ao@1.9.4/dist/N8AO.js",
     "postprocessing": "https://cdn.jsdelivr.net/npm/postprocessing@6.36.4/build/index.js",
-    "three-mesh-bvh": "https://cdn.jsdelivr.net/npm/three-mesh-bvh@0.7.8/build/index.module.js"
+    "three-mesh-bvh": "https://cdn.jsdelivr.net/npm/three-mesh-bvh@0.7.8/build/index.module.js",
+    "three-gpu-pathtracer": "https://cdn.jsdelivr.net/npm/three-gpu-pathtracer@0.0.23/build/index.module.js"
 } }
 </script>
 </head>
@@ -108,6 +109,7 @@
   <button id="bNight">מצב לילה</button>
   <button id="bFx" class="on">אפקטים (AO)</button>
   <button id="bMeas">מדידה</button>
+  <button id="bRender">רנדר באיכות גבוהה</button>
   <button id="bShot">צילום תמונה</button>
 </div>
 
@@ -145,8 +147,18 @@ renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 document.body.appendChild(renderer.domElement);
 
 const scene = new THREE.Scene();
-const SKY_DAY = new THREE.Color(0xdfe5ec), SKY_NIGHT = new THREE.Color(0x0e1522);
-scene.background = SKY_DAY.clone();
+// soft sky gradient: nicer backdrop than a flat colour, and it lights the path-traced render
+function skyTexture(top, bottom, horizon) {
+  const c = document.createElement('canvas'); c.width = 8; c.height = 256;
+  const g = c.getContext('2d'), gr = g.createLinearGradient(0, 0, 0, 256);
+  gr.addColorStop(0, top); gr.addColorStop(0.48, horizon); gr.addColorStop(0.52, horizon); gr.addColorStop(1, bottom);
+  g.fillStyle = gr; g.fillRect(0, 0, 8, 256);
+  const t = new THREE.CanvasTexture(c); t.mapping = THREE.EquirectangularReflectionMapping; t.colorSpace = THREE.SRGBColorSpace;
+  return t;
+}
+const SKY_DAY = skyTexture('#8fb6dd', '#e9e4da', '#dfe8f0');
+const SKY_NIGHT = skyTexture('#07101e', '#1a1b20', '#243348');
+scene.background = SKY_DAY;
 const pmrem = new THREE.PMREMGenerator(renderer);
 scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;   // soft reflections for glass / metal / sheen
 
@@ -1105,8 +1117,8 @@ $('bEnt').onclick = () => { if (walk.active) exitWalk(); setActive('bEnt'); flyT
 /* ---- lighting presets: day / night x dollhouse / walk ---- */
 function applyLighting() {
   const n = state.night, w = walk.active;
-  if (n) { setSun(w ? SUN_WALK : SUN_DOLL, 0); hemi.intensity = 0.1; renderer.toneMappingExposure = 0.8; scene.background.copy(SKY_NIGHT); }
-  else   { setSun(w ? SUN_WALK : SUN_DOLL, w ? 3.6 : 2.2); hemi.intensity = w ? 0.55 : 0.6; renderer.toneMappingExposure = 1.1; scene.background.copy(SKY_DAY); }
+  if (n) { setSun(w ? SUN_WALK : SUN_DOLL, 0); hemi.intensity = 0.1; renderer.toneMappingExposure = 0.8; scene.background = SKY_NIGHT; }
+  else   { setSun(w ? SUN_WALK : SUN_DOLL, w ? 3.6 : 2.2); hemi.intensity = w ? 0.55 : 0.6; renderer.toneMappingExposure = 1.1; scene.background = SKY_DAY; }
   G.lights.children.forEach(l => { l.intensity = l.userData.base * (n ? 2.4 : 1); });
   scene.environmentIntensity = n ? 0.12 : 1;
 }
@@ -1270,10 +1282,10 @@ function exitWalk() {
   $('cross').style.display = 'none'; $('walkHint').style.display = 'none'; $('hint').style.display = 'block'; showStick(false);
   setActive('bIso'); flyTo(new THREE.Vector3(2.8, 13.2, 11.2));
 }
-$('bWalk').onclick = () => walk.active ? exitWalk() : enterWalk();
+$('bWalk').onclick = () => { stopPathTrace(); walk.active ? exitWalk() : enterWalk(); };
 
 addEventListener('keydown', e => {
-  if (e.code === 'Escape' && walk.active) { exitWalk(); return; }
+  if (e.code === 'Escape') { if (pathState.on) { stopPathTrace(); return; } if (walk.active) { exitWalk(); return; } }
   if (e.code === 'KeyM' && state.meas) { if (walk.active) measureAtCrosshair(); return; }
   walk.keys[e.code] = true;
   if (walk.active && e.code.startsWith('Arrow')) e.preventDefault();
@@ -1373,13 +1385,59 @@ composer.addPass(new OutputPass());
 if (!MOBILE) composer.addPass(new SMAAPass(innerWidth, innerHeight));   // clean edges without full-scene antialiasing cost
 state.fx = !MOBILE;
 if (MOBILE) $('bFx').classList.remove('on');
-function renderFrame() { if (state.fx) composer.render(); else renderer.render(scene, camera); }
+function renderFrame() {
+  if (pathState.on && pathState.tracer) {
+    pathState.tracer.renderSample();
+    const s = Math.round(pathState.tracer.samples || ++pathState.samples);
+    if (s % 10 === 0 || s < 3) $('bRender').textContent = `עצור רנדר (${Math.min(s, PT_TARGET)}/${PT_TARGET})`;
+    return;
+  }
+  if (state.fx) composer.render(); else renderer.render(scene, camera);
+}
 $('bFx').onclick = e => { state.fx = !state.fx; e.currentTarget.classList.toggle('on', state.fx); };
 $('bShot').onclick = () => {
   renderFrame();
   const a = document.createElement('a'); a.download = 'apartment48.png'; a.href = renderer.domElement.toDataURL('image/png'); a.click();
   toast('התמונה נשמרה');
 };
+/* ---- high quality render: progressive path tracing (loaded only when asked for) ---- */
+const PT_TARGET = 220;                       // samples; the image keeps refining until then
+const pathState = { on: false, tracer: null, samples: 0, hidden: [] };
+async function startPathTrace() {
+  const btn = $('bRender');
+  btn.classList.add('on'); btn.textContent = 'מכין רנדר...';
+  try {
+    if (!pathState.tracer) {
+      const { WebGLPathTracer, GradientEquirectTexture } = await import('three-gpu-pathtracer');
+      pathState.tracer = new WebGLPathTracer(renderer);
+      pathState.tracer.bounces = 4;
+      pathState.tracer.renderScale = MOBILE ? 0.5 : 0.8;
+      const env = new GradientEquirectTexture();          // the tracer needs readable pixel data, not a canvas texture
+      env.topColor.set(0x9ec2e4); env.bottomColor.set(0xeae5db); env.update();
+      pathState.env = env;
+    }
+    pathState.hidden = [G.labels, G.dims, G.ao, measG, mepRoot].filter(g => g.visible);
+    pathState.hidden.forEach(g => g.visible = false);
+    pathState.saved = { env: scene.environment, bg: scene.background };
+    scene.environment = pathState.env; scene.background = pathState.env;
+    pathState.tracer.setScene(scene, camera);
+    pathState.samples = 0; pathState.on = true;
+    btn.textContent = 'עצור רנדר';
+    toast('רנדר באיכות גבוהה. התמונה משתפרת בהדרגה. כפתור צילום תמונה שומר אותה.');
+  } catch (err) {
+    btn.classList.remove('on'); btn.textContent = 'רנדר באיכות גבוהה';
+    toast('הרנדר לא נתמך בדפדפן הזה');
+  }
+}
+function stopPathTrace() {
+  if (!pathState.on) return;
+  pathState.on = false;
+  pathState.hidden.forEach(g => g.visible = true); pathState.hidden = [];
+  if (pathState.saved) { scene.environment = pathState.saved.env; scene.background = pathState.saved.bg; pathState.saved = null; }
+  $('bRender').classList.remove('on'); $('bRender').textContent = 'רנדר באיכות גבוהה';
+}
+$('bRender').onclick = () => { if (pathState.on) stopPathTrace(); else if (!walk.active) startPathTrace(); else toast('צא מהסיור כדי לרנדר'); };
+
 addEventListener('resize', () => {
   camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); renderer.setSize(innerWidth, innerHeight); composer.setSize(innerWidth, innerHeight);
 });
@@ -1397,6 +1455,7 @@ renderer.setAnimationLoop(now => {
       if (fly.t >= 1) fly = null;
     }
     controls.update();
+    if (pathState.on && pathState.tracer) pathState.tracer.updateCamera();
   }
   updateTour(dt);
   renderFrame();
