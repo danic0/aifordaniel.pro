@@ -66,8 +66,12 @@
 </style>
 <script type="importmap">
 { "imports": {
-    "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
-    "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+    "three": "https://cdn.jsdelivr.net/npm/three@0.169.0/build/three.module.js",
+    "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.169.0/examples/jsm/",
+    "three/examples/jsm/": "https://cdn.jsdelivr.net/npm/three@0.169.0/examples/jsm/",
+    "n8ao": "https://cdn.jsdelivr.net/npm/n8ao@1.9.4/dist/N8AO.js",
+    "postprocessing": "https://cdn.jsdelivr.net/npm/postprocessing@6.36.4/build/index.js",
+    "three-mesh-bvh": "https://cdn.jsdelivr.net/npm/three-mesh-bvh@0.7.8/build/index.module.js"
 } }
 </script>
 </head>
@@ -102,7 +106,7 @@
   <select id="selRoom"><option value="">קפוץ לחדר (סיור)</option></select>
   <button id="bTour">סיור אוטומטי</button>
   <button id="bNight">מצב לילה</button>
-  <button id="bFx" class="on">אפקטים (AO וזוהר)</button>
+  <button id="bFx" class="on">אפקטים (AO)</button>
   <button id="bMeas">מדידה</button>
   <button id="bShot">צילום תמונה</button>
 </div>
@@ -114,8 +118,12 @@ import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.j
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
-import { GTAOPass } from 'three/addons/postprocessing/GTAOPass.js';
-import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+import { N8AOPass } from 'n8ao';
+import { SMAAPass } from 'three/addons/postprocessing/SMAAPass.js';
+import { computeBoundsTree, disposeBoundsTree, acceleratedRaycast } from 'three-mesh-bvh';
+THREE.BufferGeometry.prototype.computeBoundsTree = computeBoundsTree;
+THREE.BufferGeometry.prototype.disposeBoundsTree = disposeBoundsTree;
+THREE.Mesh.prototype.raycast = acceleratedRaycast;
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 
 /* =====================================================================
@@ -1159,7 +1167,8 @@ $('bMeas').onclick = e => {
   if (!state.meas) clearMeas(); else toast('לחץ על שתי נקודות כדי למדוד · לחיצה נוספת על הכפתור מנקה');
 };
 function clearMeas() { measPts.length = 0; while (measG.children.length) { const c = measG.children.pop(); c.geometry?.dispose?.(); measG.remove(c); } }
-function measTargets() { return [G.floors, G.walls, G.furn].flatMap(g => { const a = []; g.traverse(o => { if (o.isMesh && o.visible) a.push(o); }); return a; }); }
+function measTargets() {
+  if (!measTargets.ready) { for (const g of [G.floors, G.walls, G.furn]) g.traverse(o => { if (o.isMesh && !o.geometry.boundsTree) try { o.geometry.computeBoundsTree(); } catch (e) {} }); measTargets.ready = true; } return [G.floors, G.walls, G.furn].flatMap(g => { const a = []; g.traverse(o => { if (o.isMesh && o.visible) a.push(o); }); return a; }); }
 function addMeasPoint(p) {
   const d = new THREE.Mesh(measDot, measMat); d.position.copy(p); d.renderOrder = 20; measG.add(d);
   measPts.push(p.clone());
@@ -1350,14 +1359,18 @@ function updateWalk(dt) {
 /* ---- post-processing: ambient occlusion + soft bloom, tone mapping in OutputPass ---- */
 const composer = new EffectComposer(renderer);
 composer.addPass(new RenderPass(scene, camera));
-const gtao = new GTAOPass(scene, camera, innerWidth, innerHeight);
-gtao.output = GTAOPass.OUTPUT.Default;
-gtao.updateGtaoMaterial({ radius: 0.6, distanceExponent: 1.5, thickness: 1, scale: 1.1, samples: 12 });
-gtao.blendIntensity = 0.85;
-composer.addPass(gtao);
-const bloom = new UnrealBloomPass(new THREE.Vector2(innerWidth, innerHeight), 0.18, 0.6, 0.92);
-composer.addPass(bloom);
+const n8 = new N8AOPass(scene, camera, innerWidth, innerHeight);      // soft, denoised contact shadows in every corner
+n8.configuration.aoRadius = 0.9;
+n8.configuration.distanceFalloff = 0.6;
+n8.configuration.intensity = 3.2;
+n8.configuration.color = new THREE.Color(0x2a2520);
+n8.configuration.gammaCorrection = false;        // OutputPass below does the tone mapping
+n8.configuration.screenSpaceRadius = true;
+n8.configuration.halfRes = MOBILE;
+n8.setQualityMode(MOBILE ? 'Low' : 'Medium');
+composer.addPass(n8);
 composer.addPass(new OutputPass());
+if (!MOBILE) composer.addPass(new SMAAPass(innerWidth, innerHeight));   // clean edges without full-scene antialiasing cost
 state.fx = !MOBILE;
 if (MOBILE) $('bFx').classList.remove('on');
 function renderFrame() { if (state.fx) composer.render(); else renderer.render(scene, camera); }
@@ -1390,7 +1403,7 @@ renderer.setAnimationLoop(now => {
 });
 
 // test hook (used by the automated render check; harmless in normal use)
-window.__apt = { enterWalk, exitWalk, walk, solids, gotoStop, buildStops, stops, state, applyLighting };
+window.__apt = { enterWalk, exitWalk, walk, solids, gotoStop, buildStops, stops, state, applyLighting, composer, n8, renderer, scene, camera };
 
 </script>
 </body>
