@@ -77,7 +77,7 @@
 <div id="stick"><i></i></div>
 <div id="hint">גרור: סיבוב · גלגלת: זום · קליק ימני: הזזה</div>
 <div id="cross"></div>
-<div id="walkHint">WASD / חיצים: תנועה · עכבר (או גרירה): הסתכלות · Shift: ריצה · ESC: יציאה לתצוגת בובות</div>
+<div id="walkHint">WASD / חיצים: תנועה · עכבר (או גרירה): הסתכלות · Shift: ריצה · M: סימון נקודת מדידה · ESC: יציאה לתצוגת בובות</div>
 
 <div id="panel">
   <h1>דירה 48 · בניין 126 · כרמי הפארק</h1>
@@ -103,6 +103,7 @@
   <button id="bTour">סיור אוטומטי</button>
   <button id="bNight">מצב לילה</button>
   <button id="bFx" class="on">אפקטים (AO וזוהר)</button>
+  <button id="bMeas">מדידה</button>
   <button id="bShot">צילום תמונה</button>
 </div>
 
@@ -544,7 +545,7 @@ const ROOMS = [
   { n: 'מטבח',              d: null,      a: null,  f: 'tile',    r: [[585,715,965,950],[965,715,1125,883]], lx: 800, lz: 800, sc: 0.85, light: [800, 830] },
   { n: 'מרפסת',             d: '300×261', a: '7.8',  f: 'deck',    r: [[710,-149,1125,112]],             lx: 917, lz: -20, sc: 0.85, terrace: true }
 ];
-const FLOORS = { parquet: [MAT.parquet, 100], tile: [MAT.tile, 80], bath: [MAT.tileGray, 60], deck: [MAT.deck, 60] };
+const FLOORS = { parquet: [MAT.parquet, 100], tile: [MAT.tile, 80], bath: [MAT.tileGray, 80], deck: [MAT.deck, 60] };
 
 function roundRect(g, x, y, w, h, r) {
   g.beginPath(); g.moveTo(x + r, y); g.arcTo(x + w, y, x + w, y + h, r); g.arcTo(x + w, y + h, x, y + h, r);
@@ -1146,6 +1147,48 @@ function updateTour(dt) {
 }
 addEventListener('keydown', e => { if (tour && ['KeyW','KeyA','KeyS','KeyD','ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].includes(e.code)) stopTour(); }, true);
 
+/* ---- measuring tape: click two points on any surface, get the distance ---- */
+const measG = new THREE.Group(); scene.add(measG);
+const measPts = [];
+const measDot = new THREE.SphereGeometry(0.055, 14, 12);
+const measMat = new THREE.MeshBasicMaterial({ color: 0xff4d2e, depthTest: false });
+const measLine = new THREE.LineBasicMaterial({ color: 0xff4d2e, depthTest: false });
+state.meas = false;
+$('bMeas').onclick = e => {
+  state.meas = !state.meas; e.currentTarget.classList.toggle('on', state.meas);
+  if (!state.meas) clearMeas(); else toast('לחץ על שתי נקודות כדי למדוד · לחיצה נוספת על הכפתור מנקה');
+};
+function clearMeas() { measPts.length = 0; while (measG.children.length) { const c = measG.children.pop(); c.geometry?.dispose?.(); measG.remove(c); } }
+function measTargets() { return [G.floors, G.walls, G.furn].flatMap(g => { const a = []; g.traverse(o => { if (o.isMesh && o.visible) a.push(o); }); return a; }); }
+function addMeasPoint(p) {
+  const d = new THREE.Mesh(measDot, measMat); d.position.copy(p); d.renderOrder = 20; measG.add(d);
+  measPts.push(p.clone());
+  if (measPts.length === 2) {
+    const [a, b] = measPts;
+    const ln = new THREE.Line(new THREE.BufferGeometry().setFromPoints([a, b]), measLine); ln.renderOrder = 20; measG.add(ln);
+    const cm = a.distanceTo(b) * 100;
+    const mid = a.clone().add(b).multiplyScalar(0.5);
+    measG.add(measTag(cm >= 100 ? (cm / 100).toFixed(2) + ' מ׳' : Math.round(cm) + ' ס״מ', mid));
+    measPts.length = 0;
+  }
+}
+function measTag(text, pos) {        // red pill sprite, always on top
+  const c = document.createElement('canvas'); c.width = 384; c.height = 128;
+  const g = c.getContext('2d');
+  g.fillStyle = '#e63a1c'; g.beginPath(); g.roundRect(4, 4, 376, 120, 24); g.fill();
+  g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = '#fff';
+  g.font = 'bold 62px Arial, sans-serif'; g.fillText(text, 192, 68, 350);
+  const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace;
+  const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, depthTest: false }));
+  sp.scale.set(1.25, 0.42, 1); sp.position.copy(pos).setY(pos.y + 0.16); sp.renderOrder = 22;
+  return sp;
+}
+function measureAtCrosshair() {                 // in the walkthrough: aim with the crosshair, press M
+  const rc = new THREE.Raycaster(); rc.setFromCamera(new THREE.Vector2(0, 0), camera);
+  const hit = rc.intersectObjects(measTargets(), false)[0];
+  if (hit) addMeasPoint(hit.point);
+}
+
 /* ---- click a room in the dollhouse to see its name and size ---- */
 let downXY = null;
 renderer.domElement.addEventListener('pointerdown', e => { downXY = [e.clientX, e.clientY]; });
@@ -1153,6 +1196,7 @@ renderer.domElement.addEventListener('pointerup', e => {
   if (walk.active || !downXY || Math.hypot(e.clientX - downXY[0], e.clientY - downXY[1]) > 5) return;
   const ndc = new THREE.Vector2(e.clientX / innerWidth * 2 - 1, -(e.clientY / innerHeight) * 2 + 1);
   const rc = new THREE.Raycaster(); rc.setFromCamera(ndc, camera);
+  if (state.meas) { const hit = rc.intersectObjects(measTargets(), false)[0]; if (hit) addMeasPoint(hit.point); return; }
   const pt = new THREE.Vector3(); if (!rc.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 1, 0), -0.02), pt)) return;
   const px_ = pt.x / S + CXP, pz_ = pt.z / S + CZP;
   for (const rm of ROOMS) for (const [a, b, c, d] of rm.r) if (px_ >= a && px_ <= c && pz_ >= b && pz_ <= d) { toast(`${rm.n}${rm.d ? ' · ' + rm.d : ''}${rm.a ? ' · ' + rm.a + ' מ״ר' : ''}`); return; }
@@ -1221,6 +1265,7 @@ $('bWalk').onclick = () => walk.active ? exitWalk() : enterWalk();
 
 addEventListener('keydown', e => {
   if (e.code === 'Escape' && walk.active) { exitWalk(); return; }
+  if (e.code === 'KeyM' && state.meas) { if (walk.active) measureAtCrosshair(); return; }
   walk.keys[e.code] = true;
   if (walk.active && e.code.startsWith('Arrow')) e.preventDefault();
 });
