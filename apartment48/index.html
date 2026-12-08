@@ -118,7 +118,6 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
-import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { N8AOPass } from 'n8ao';
@@ -148,20 +147,45 @@ renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 document.body.appendChild(renderer.domElement);
 
 const scene = new THREE.Scene();
-// soft sky gradient: nicer backdrop than a flat colour, and it lights the path-traced render
-function skyTexture(top, bottom, horizon) {
-  const c = document.createElement('canvas'); c.width = 8; c.height = 256;
-  const g = c.getContext('2d'), gr = g.createLinearGradient(0, 0, 0, 256);
-  gr.addColorStop(0, top); gr.addColorStop(0.48, horizon); gr.addColorStop(0.52, horizon); gr.addColorStop(1, bottom);
-  g.fillStyle = gr; g.fillRect(0, 0, 8, 256);
-  const t = new THREE.CanvasTexture(c); t.mapping = THREE.EquirectangularReflectionMapping; t.colorSpace = THREE.SRGBColorSpace;
-  return t;
+// HDR sky: a float equirect map with a real sun disc, so glass and metal get true reflections
+// and the path tracer has proper high dynamic range light to work with.
+function hdrSky(sunDir, opts) {
+  const W = 512, H = 256, data = new Float32Array(W * H * 4);
+  const zen = new THREE.Color(opts.zenith), hor = new THREE.Color(opts.horizon), gnd = new THREE.Color(opts.ground);
+  const sd = sunDir.clone().normalize(), c = new THREE.Color();
+  for (let y = 0; y < H; y++) {
+    const theta = (y + 0.5) / H * Math.PI;                 // 0 = up
+    const el = Math.cos(theta);                            // 1 up, -1 down
+    for (let x = 0; x < W; x++) {
+      const phi = (x + 0.5) / W * Math.PI * 2;
+      const dir = new THREE.Vector3(Math.sin(theta) * Math.cos(phi), Math.cos(theta), Math.sin(theta) * Math.sin(phi));
+      if (el >= 0) { const t = Math.pow(el, 0.55); c.copy(hor).lerp(zen, t); }
+      else { const t = Math.min(1, -el * 3); c.copy(hor).lerp(gnd, t); }
+      let mul = opts.exposure;
+      const d = dir.dot(sd);
+      if (d > 0.9) {                                       // glow around the sun, then the disc itself
+        mul += opts.glow * Math.pow((d - 0.9) / 0.1, 3);
+        if (d > 0.9995) mul += opts.sun;
+      }
+      const i = (y * W + x) * 4;
+      data[i] = c.r * mul; data[i + 1] = c.g * mul; data[i + 2] = c.b * mul; data[i + 3] = 1;
+    }
+  }
+  const tex = new THREE.DataTexture(data, W, H, THREE.RGBAFormat, THREE.FloatType);
+  tex.mapping = THREE.EquirectangularReflectionMapping;
+  tex.colorSpace = THREE.LinearSRGBColorSpace;
+  tex.minFilter = tex.magFilter = THREE.LinearFilter;
+  tex.generateMipmaps = false; tex.needsUpdate = true;
+  return tex;
 }
-const SKY_DAY = skyTexture('#8fb6dd', '#e9e4da', '#dfe8f0');
-const SKY_NIGHT = skyTexture('#07101e', '#1a1b20', '#243348');
+const SUN_DOLL_DIR = new THREE.Vector3(6, 14, 9).normalize();
+const SKY_DAY = hdrSky(SUN_DOLL_DIR, { zenith: 0x5b8fd0, horizon: 0xdfe6ec, ground: 0xb3ada3, exposure: 1.0, glow: 1.6, sun: 180 });
+const SKY_NIGHT = hdrSky(SUN_DOLL_DIR, { zenith: 0x05080f, horizon: 0x141b28, ground: 0x0b0c10, exposure: 0.35, glow: 0, sun: 0 });
 scene.background = SKY_DAY;
 const pmrem = new THREE.PMREMGenerator(renderer);
-scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;   // soft reflections for glass / metal / sheen
+const ENV_DAY = pmrem.fromEquirectangular(SKY_DAY).texture;      // real sky reflections in glass, metal and polished stone
+const ENV_NIGHT = pmrem.fromEquirectangular(SKY_NIGHT).texture;
+scene.environment = ENV_DAY;
 
 const camera = new THREE.PerspectiveCamera(40, innerWidth / innerHeight, 0.05, 200);
 camera.position.set(2.8, 13.2, 11.2);
@@ -379,14 +403,14 @@ const MAT = {
   rug:      P(0xffffff, 1, { map: makeRugTexture() }),
   ceramic:  P(0xffffff, 0.18, { envMapIntensity: 0.8 }),
   mirror:   P(0xcdd7dd, 0.06, { metalness: 0.55, envMapIntensity: 1.4 }),
-  led:      new THREE.MeshStandardMaterial({ color: 0xfff1d8, emissive: 0xffe2b0, emissiveIntensity: 1.6 }),
-  lampShade:new THREE.MeshStandardMaterial({ color: 0xfff0d6, emissive: 0xffd9a0, emissiveIntensity: 0.9, roughness: 1 }),
+  led:      new THREE.MeshStandardMaterial({ color: 0xfff1d8, emissive: 0xffe2b0, emissiveIntensity: 4 }),
+  lampShade:new THREE.MeshStandardMaterial({ color: 0xfff0d6, emissive: 0xffd9a0, emissiveIntensity: 2.4, roughness: 1 }),
   screen:   P(0x0c0d10, 0.18, { metalness: 0.2, envMapIntensity: 0.9 }),
   leaf:     P(0x4f7a45, 0.9),
   leaf2:    P(0x7d9a5a, 0.9),
   soil:     P(0x3a2c22, 1),
   book1:    P(0x7a5c3d, 0.9), book2: P(0xb8b2a4, 0.9), book3: P(0x4a5568, 0.9),
-  spot:     new THREE.MeshBasicMaterial({ color: 0xfff0cf }),
+  spot:     new THREE.MeshStandardMaterial({ color: 0x2b2b2b, emissive: 0xfff0cf, emissiveIntensity: 7, roughness: 1 }),   // real emitting disc, not a painted dot
   ao:       new THREE.MeshBasicMaterial({ map: aoTexture, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 }),
   contact:  new THREE.MeshBasicMaterial({ map: contactTexture, transparent: true, opacity: 0.55, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3 }),
   plinth:   P(0xaeb7c2, 0.9),
@@ -463,7 +487,7 @@ function doorUnit(ctx, o) {
   const len = w - 2 * j, th = 4, leafMat = o.tone === 'oak' ? MAT.doorOak : MAT.doorWhite;
   const p = o.hinge === 'lo' ? a + j : a + w - j - th;                  // leaf, opened 90 degrees
   const [u, v] = o.swing === '+' ? [t2, t2 + len] : [t1 - len, t1];
-  wb(p, p + th, u, v, 2, 207, leafMat, gd);
+  wb(p, p + th, u, v, 2, 207, leafMat, { ...gd, r: 0.6 });
   const hu = o.swing === '+' ? v - 14 : u + 4, hv = o.swing === '+' ? v - 4 : u + 14;
   wb(p - 3, p + th + 3, hu, hv, 98, 101.5, MAT.steel, gd);              // lever handle
   if (o.tone === 'oak' && o.w >= 100) wb(p - 3, p, hu - 60, hv - 4, 95, 105, MAT.steel, gd);
@@ -628,7 +652,7 @@ for (const rm of ROOMS) {
 MAT.sheer = new THREE.MeshStandardMaterial({ color: 0xf8f4ee, roughness: 1, transparent: true, opacity: 0.5, side: THREE.DoubleSide, depthWrite: false, envMapIntensity: 0.2 });
 
 const F = { group: G.furn };
-const C = (x1, z1, x2, z2, y1, y2, m, o = {}) => box(x1, z1, x2, z2, y1, y2, m, { group: G.furn, ...o });   // plan-space box
+const C = (x1, z1, x2, z2, y1, y2, m, o = {}) => box(x1, z1, x2, z2, y1, y2, m, { group: G.furn, r: 0.5, ...o });   // 5 mm bevel: every edge catches a thin highlight   // plan-space box
 function cylP(cx, cz, r, y1, y2, m, o = {}) {                                                                  // plan-space cylinder
   const mesh = new THREE.Mesh(new THREE.CylinderGeometry(r * S, (o.rBot ?? r) * S, (y2 - y1) * S, o.seg || 28), m);
   mesh.position.copy(v3(cx, (y1 + y2) / 2, cz)); mesh.castShadow = o.cast !== false; mesh.receiveShadow = true;
@@ -649,7 +673,7 @@ function piece(cx, cz, rot, w, d, build, o = {}) {
   if (o.shadow !== false) contactShadow(cx - hw, cz - hd, cx + hw, cz + hd, o.pad ?? 8);
   return g;
 }
-function lb(g, w, h, d, x, y, z, m, r = 0) {                // local box: bottom at y, centred at x,z
+function lb(g, w, h, d, x, y, z, m, r = 0.5) {              // local box, 5 mm bevel by default so edges catch light
   const rr = r ? Math.max(0.05, Math.min(r, Math.min(w, h, d) / 2 - 0.01)) : 0;
   const geo = rr ? new RoundedBoxGeometry(w * S, h * S, d * S, 3, rr * S) : new THREE.BoxGeometry(w * S, h * S, d * S);
   const mesh = new THREE.Mesh(geo, m); mesh.position.set(x * S, (y + h / 2) * S, z * S);
@@ -1118,8 +1142,8 @@ $('bEnt').onclick = () => { if (walk.active) exitWalk(); setActive('bEnt'); flyT
 /* ---- lighting presets: day / night x dollhouse / walk ---- */
 function applyLighting() {
   const n = state.night, w = walk.active;
-  if (n) { setSun(w ? SUN_WALK : SUN_DOLL, 0); hemi.intensity = 0.1; renderer.toneMappingExposure = 0.8; scene.background = SKY_NIGHT; }
-  else   { setSun(w ? SUN_WALK : SUN_DOLL, w ? 3.6 : 2.2); hemi.intensity = w ? 0.55 : 0.6; renderer.toneMappingExposure = 1.1; scene.background = SKY_DAY; }
+  if (n) { setSun(w ? SUN_WALK : SUN_DOLL, 0); hemi.intensity = 0.1; renderer.toneMappingExposure = 0.8; scene.background = SKY_NIGHT; scene.environment = ENV_NIGHT; }
+  else   { setSun(w ? SUN_WALK : SUN_DOLL, w ? 3.6 : 2.2); hemi.intensity = w ? 0.55 : 0.6; renderer.toneMappingExposure = 1.1; scene.background = SKY_DAY; scene.environment = ENV_DAY; }
   G.lights.children.forEach(l => { l.intensity = l.userData.base * (n ? 2.4 : 1); });
   scene.environmentIntensity = n ? 0.12 : 1;
 }
@@ -1422,11 +1446,8 @@ async function startPathTrace(mode) {
   btn.classList.add('on'); btn.textContent = 'מכין...';
   try {
     if (!pathState.tracer) {
-      const { WebGLPathTracer, GradientEquirectTexture } = await import('three-gpu-pathtracer');
+      const { WebGLPathTracer } = await import('three-gpu-pathtracer');
       pathState.tracer = new WebGLPathTracer(renderer);
-      const env = new GradientEquirectTexture();        // the tracer needs readable pixels, not a canvas texture
-      env.topColor.set(0x9ec2e4); env.bottomColor.set(0xeae5db); env.update();
-      pathState.env = env;
     }
     const pt = pathState.tracer;
     pt.bounces = cfg.bounces;
@@ -1438,7 +1459,8 @@ async function startPathTrace(mode) {
     pathState.hidden = [G.labels, G.dims, G.ao, measG, mepRoot].filter(g => g.visible);
     pathState.hidden.forEach(g => g.visible = false);
     pathState.saved = { env: scene.environment, bg: scene.background };
-    scene.environment = pathState.env; scene.background = pathState.env;
+    const sky = state.night ? SKY_NIGHT : SKY_DAY;      // the float sky doubles as the tracer's HDR environment
+    scene.environment = sky; scene.background = sky;
     pt.setScene(scene, camera);
     pathState.on = true; pathState.done = false; pathState.mode = mode;
     btn.textContent = 'עצור (0/' + cfg.target + ')';
