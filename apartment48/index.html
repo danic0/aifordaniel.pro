@@ -112,6 +112,11 @@
     <g id="dialPath"></g>
     <g id="dialRay"><path d="M70 24 L58 70 L82 70 Z" fill="url(#rayGrad)"/></g>
     <rect id="dialPlan" x="56" y="54" width="28" height="32" rx="3" fill="#8e9aa8" opacity=".55"/>
+    <g id="dialNeedle">
+      <path d="M70 70 L65 70 L70 32 L75 70 Z" fill="#2b3440"/>
+      <path d="M70 70 L65 70 L70 108 L75 70 Z" fill="#cfd8e2"/>
+      <circle cx="70" cy="70" r="2.8" fill="#2b3440"/>
+    </g>
     <g id="dialCompass" font-size="11" font-weight="700" fill="#5a6775" text-anchor="middle"></g>
     <g id="dialSun"><circle cx="70" cy="24" r="7" fill="#ffb12e" stroke="#fff" stroke-width="1.5"/></g>
     <circle id="dialHit" cx="70" cy="70" r="60" fill="transparent" style="cursor:pointer"/>
@@ -1240,6 +1245,35 @@ function applyLighting(repaintSky = true) {
   const txt = night ? 'אחרי השקיעה' : 'גובה ' + sunEl.toFixed(0) + '° · אזימוט ' + sunAz.toFixed(0) + '° (' + compass(sunAz) + ')';
   if (el) el.textContent = txt;
   updateDial(night, txt);
+  updateNorthArrow();
+}
+
+/* ---- north arrow drawn on the ground beside the flat ---- */
+const northG = new THREE.Group(); scene.add(northG);
+{
+  const dark = new THREE.MeshStandardMaterial({ color: 0x2b3440, roughness: 0.6 });
+  const light = new THREE.MeshStandardMaterial({ color: 0xf4f6f8, roughness: 0.7 });
+  const ringM = new THREE.MeshStandardMaterial({ color: 0x8e9aa8, roughness: 0.8 });
+  const L = 1.05, Wd = 0.34;                                  // metres
+  const half = (mat, sign) => {                              // two-tone needle, like a drawn compass
+    const sh = new THREE.Shape();
+    sh.moveTo(0, L * sign); sh.lineTo(Wd * sign * 0.5, 0); sh.lineTo(-Wd * sign * 0.5, 0); sh.closePath();
+    const m = new THREE.Mesh(new THREE.ShapeGeometry(sh), mat);
+    m.rotation.x = -Math.PI / 2; m.position.y = 0.02; m.receiveShadow = false; return m;
+  };
+  northG.add(half(dark, 1));                                 // the half that points north
+  northG.add(half(light, -1));
+  const ring = new THREE.Mesh(new THREE.RingGeometry(L * 1.3, L * 1.38, 48), ringM);
+  ring.rotation.x = -Math.PI / 2; ring.position.y = 0.02; northG.add(ring);
+  const tip = label('צפון', null, 0, 0, 0, 0.85, northG);    // label() works in plan cm, so fix it up below
+  tip.position.set(0, 0.3, -L * 1.75);
+  northG.userData.tip = tip;
+  northG.position.set((1330 - CX) * S, 0.03, (170 - CZ) * S);
+}
+function updateNorthArrow() {
+  northG.rotation.y = -state.north * Math.PI / 180;
+  
+  northG.visible = !walk.active;
 }
 
 /* ---- top-left dial: where the sun stands over the flat and where its light comes in ---- */
@@ -1253,6 +1287,7 @@ function updateDial(night, txt) {
   dial.classList.toggle('night', night);
   $('dialHour').textContent = String(Math.floor(state.hour)).padStart(2, '0') + ':' + (state.hour % 1 ? '30' : '00');
   $('dialInfo').textContent = night ? 'אחרי השקיעה' : 'גובה ' + sunEl.toFixed(0) + '° · ' + compass(sunAz);
+  $('dialNeedle').setAttribute('transform', 'rotate(' + state.north + ' 70 70)');
   const g = $('dialCompass');
   const key = state.north + '|' + state.month;
   if (g.dataset.key !== key) {
@@ -1676,7 +1711,7 @@ async function startPathTrace(mode) {
     pt.multipleImportanceSampling = true;
     pt.filterGlossyFactor = 0.5;                        // kills most of the bright speckles on metal and glass
     pt.textureSize.set(2048, 2048);
-    pathState.hidden = [G.labels, G.dims, G.ao, measG, mepRoot].filter(g => g.visible);
+    pathState.hidden = [G.labels, G.dims, G.ao, measG, mepRoot, northG].filter(g => g.visible);
     pathState.hidden.forEach(g => g.visible = false);
     pathState.saved = { env: scene.environment, bg: scene.background };
     scene.environment = skyTex; scene.background = skyTex;   // the float sky doubles as the tracer's HDR environment
