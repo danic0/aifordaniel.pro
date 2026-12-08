@@ -23,6 +23,16 @@
   #panel .note { color: #6b7886; font-size: 11.5px; margin-top: 6px; }
   #bar select { font: inherit; font-size: 13px; padding: 8px 10px; border-radius: 999px; border: 1px solid #c9d2dc; background: #fff; cursor: pointer; }
   #toast { position: fixed; top: 54px; left: 50%; transform: translateX(-50%); background: rgba(28,36,46,.92); color: #fff; padding: 8px 16px; border-radius: 10px; font-size: 13px; display: none; z-index: 5; pointer-events: none; }
+  #sunPanel { position: fixed; bottom: 118px; left: 12px; width: 268px; background: rgba(255,255,255,.94); border-radius: 12px;
+              box-shadow: 0 2px 14px rgba(0,0,0,.18); padding: 10px 12px; font-size: 13px; color: #1d2733; z-index: 6; }
+  #sunPanel.hide { display: none; }
+  #sunPanel .row { display: flex; align-items: center; gap: 8px; margin: 5px 0; }
+  #sunPanel .row label { width: 36px; flex: none; color: #4b5a6b; }
+  #sunPanel .row b { width: 54px; flex: none; text-align: left; direction: ltr; font-weight: 600; }
+  #sunPanel input[type=range] { flex: 1; accent-color: #1d2733; }
+  #sunInfo { color: #4b5a6b; font-size: 12px; margin-top: 4px; }
+  #sunPanel .hintline { color: #6b7886; font-size: 11.5px; margin-top: 6px; line-height: 1.45; }
+  @media (max-width: 820px), (pointer: coarse) and (max-width: 1100px) { #sunPanel { bottom: 90px; left: 10px; right: 10px; width: auto; } }
   #bar { position: fixed; bottom: 14px; left: 50%; transform: translateX(-50%); display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; max-width: calc(100% - 300px); }
   button {
     border: 0; border-radius: 999px; padding: 9px 16px; font-size: 13px; cursor: pointer;
@@ -95,6 +105,13 @@
 </div>
 
 <div id="toast"></div>
+<div id="sunPanel" class="hide">
+  <div class="row"><label>שעה</label><input id="hour" type="range" min="4" max="21" step="0.5" value="14"><b id="hourVal">14:00</b></div>
+  <div class="row"><label>חודש</label><input id="month" type="range" min="1" max="12" step="1" value="6"><b id="monthVal">יוני</b></div>
+  <div class="row"><label>צפון</label><input id="north" type="range" min="0" max="355" step="5" value="0"><b id="northVal">0°</b></div>
+  <div id="sunInfo"></div>
+  <div class="hintline">כיוון הצפון לא מופיע בתוכניות. סובב את "צפון" עד שהשמש נופלת כמו שאתה מכיר מהדירה.</div>
+</div>
 <div id="bar">
   <button id="bIso" class="on">מבט אלכסוני</button>
   <button id="bTop">מבט מלמעלה</button>
@@ -112,6 +129,8 @@
   <button id="bRenderFast">רנדר מהיר</button>
   <button id="bRenderHQ">רנדר מלא</button>
   <button id="bDenoise" class="on">ניקוי רעש</button>
+  <button id="sunToggle">שמש ושעה</button>
+  <button id="bLink">העתק קישור למבט</button>
   <button id="bShot">צילום תמונה</button>
 </div>
 
@@ -148,45 +167,48 @@ renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 document.body.appendChild(renderer.domElement);
 
 const scene = new THREE.Scene();
-// HDR sky: a float equirect map with a real sun disc, so glass and metal get true reflections
-// and the path tracer has proper high dynamic range light to work with.
-function hdrSky(sunDir, opts) {
-  const W = 512, H = 256, data = new Float32Array(W * H * 4);
-  const zen = new THREE.Color(opts.zenith), hor = new THREE.Color(opts.horizon), gnd = new THREE.Color(opts.ground);
-  const sd = sunDir.clone().normalize(), c = new THREE.Color();
-  for (let y = 0; y < H; y++) {
-    const theta = (y + 0.5) / H * Math.PI;                 // 0 = up
-    const el = Math.cos(theta);                            // 1 up, -1 down
-    for (let x = 0; x < W; x++) {
-      const phi = (x + 0.5) / W * Math.PI * 2;
-      const dir = new THREE.Vector3(Math.sin(theta) * Math.cos(phi), Math.cos(theta), Math.sin(theta) * Math.sin(phi));
-      if (el >= 0) { const t = Math.pow(el, 0.55); c.copy(hor).lerp(zen, t); }
-      else { const t = Math.min(1, -el * 3); c.copy(hor).lerp(gnd, t); }
-      let mul = opts.exposure;
-      const d = dir.dot(sd);
-      if (d > 0.9) {                                       // glow around the sun, then the disc itself
-        mul += opts.glow * Math.pow((d - 0.9) / 0.1, 3);
-        if (d > 0.9995) mul += opts.sun;
-      }
-      const i = (y * W + x) * 4;
-      data[i] = c.r * mul; data[i + 1] = c.g * mul; data[i + 2] = c.b * mul; data[i + 3] = 1;
+const pmrem = new THREE.PMREMGenerator(renderer);
+// HDR sky, repainted whenever the sun moves: a float equirect map with a real sun disc, so glass
+// and metal get true reflections and the path tracer has high dynamic range light to work with.
+const SKY_W = 256, SKY_H = 128;
+const skyData = new Float32Array(SKY_W * SKY_H * 4);
+const skyTex = new THREE.DataTexture(skyData, SKY_W, SKY_H, THREE.RGBAFormat, THREE.FloatType);
+skyTex.mapping = THREE.EquirectangularReflectionMapping;
+skyTex.colorSpace = THREE.LinearSRGBColorSpace;
+skyTex.minFilter = skyTex.magFilter = THREE.LinearFilter;
+skyTex.generateMipmaps = false;
+const PAL_DAY   = { zenith: 0x5b8fd0, horizon: 0xdfe6ec, ground: 0xb3ada3, exposure: 1.0,  glow: 1.6, sun: 180 };
+const PAL_DUSK  = { zenith: 0x37527e, horizon: 0xe8b584, ground: 0x6b625a, exposure: 0.55, glow: 2.4, sun: 60  };
+const PAL_NIGHT = { zenith: 0x05080f, horizon: 0x141b28, ground: 0x0b0c10, exposure: 0.35, glow: 0,   sun: 0   };
+const _zc = new THREE.Color(), _hc = new THREE.Color(), _gc = new THREE.Color(), _cc = new THREE.Color();
+function paintSky(sunDir, pal) {
+  _zc.set(pal.zenith); _hc.set(pal.horizon); _gc.set(pal.ground);
+  const sx = sunDir.x, sy = sunDir.y, sz = sunDir.z;
+  let i = 0;
+  for (let y = 0; y < SKY_H; y++) {
+    const theta = (y + 0.5) / SKY_H * Math.PI, st = Math.sin(theta), el = Math.cos(theta);
+    for (let x = 0; x < SKY_W; x++) {
+      const phi = (x + 0.5) / SKY_W * Math.PI * 2;
+      const dx = st * Math.cos(phi), dy = el, dz = st * Math.sin(phi);
+      if (el >= 0) _cc.copy(_hc).lerp(_zc, Math.pow(el, 0.55));
+      else _cc.copy(_hc).lerp(_gc, Math.min(1, -el * 3));
+      let mul = pal.exposure;
+      const d = dx * sx + dy * sy + dz * sz;
+      if (d > 0.9) { mul += pal.glow * Math.pow((d - 0.9) / 0.1, 3); if (d > 0.9995) mul += pal.sun; }
+      skyData[i++] = _cc.r * mul; skyData[i++] = _cc.g * mul; skyData[i++] = _cc.b * mul; skyData[i++] = 1;
     }
   }
-  const tex = new THREE.DataTexture(data, W, H, THREE.RGBAFormat, THREE.FloatType);
-  tex.mapping = THREE.EquirectangularReflectionMapping;
-  tex.colorSpace = THREE.LinearSRGBColorSpace;
-  tex.minFilter = tex.magFilter = THREE.LinearFilter;
-  tex.generateMipmaps = false; tex.needsUpdate = true;
-  return tex;
+  skyTex.needsUpdate = true;
 }
-const SUN_DOLL_DIR = new THREE.Vector3(6, 14, 9).normalize();
-const SKY_DAY = hdrSky(SUN_DOLL_DIR, { zenith: 0x5b8fd0, horizon: 0xdfe6ec, ground: 0xb3ada3, exposure: 1.0, glow: 1.6, sun: 180 });
-const SKY_NIGHT = hdrSky(SUN_DOLL_DIR, { zenith: 0x05080f, horizon: 0x141b28, ground: 0x0b0c10, exposure: 0.35, glow: 0, sun: 0 });
-scene.background = SKY_DAY;
-const pmrem = new THREE.PMREMGenerator(renderer);
-const ENV_DAY = pmrem.fromEquirectangular(SKY_DAY).texture;      // real sky reflections in glass, metal and polished stone
-const ENV_NIGHT = pmrem.fromEquirectangular(SKY_NIGHT).texture;
-scene.environment = ENV_DAY;
+let envTex = null;
+function rebuildEnv() {                       // blurred version of the same sky = the scene's reflections
+  const old = envTex;
+  envTex = pmrem.fromEquirectangular(skyTex).texture;
+  scene.environment = envTex; scene.background = skyTex;
+  if (old) old.dispose();
+}
+paintSky(new THREE.Vector3(6, 14, 9).normalize(), PAL_DAY);
+rebuildEnv();
 
 const camera = new THREE.PerspectiveCamera(40, innerWidth / innerHeight, 0.05, 200);
 camera.position.set(2.8, 13.2, 11.2);
@@ -1141,15 +1163,82 @@ $('bIso').onclick = () => { if (walk.active) exitWalk(); setActive('bIso'); flyT
 $('bTop').onclick = () => { if (walk.active) exitWalk(); setActive('bTop'); flyTo(new THREE.Vector3(0, 21, 0.6)); };
 $('bEnt').onclick = () => { if (walk.active) exitWalk(); setActive('bEnt'); flyTo(new THREE.Vector3(6, 4.5, 12)); };
 /* ---- lighting presets: day / night x dollhouse / walk ---- */
-function applyLighting() {
-  const n = state.night, w = walk.active;
-  if (n) { setSun(w ? SUN_WALK : SUN_DOLL, 0); hemi.intensity = 0.1; renderer.toneMappingExposure = 0.8; scene.background = SKY_NIGHT; scene.environment = ENV_NIGHT; }
-  else   { setSun(w ? SUN_WALK : SUN_DOLL, w ? 3.6 : 2.2); hemi.intensity = w ? 0.55 : 0.6; renderer.toneMappingExposure = 1.1; scene.background = SKY_DAY; scene.environment = ENV_DAY; }
-  G.lights.children.forEach(l => { l.intensity = l.userData.base * (n ? 2.4 : 1); });
-  scene.environmentIntensity = n ? 0.12 : 1;
+const KG = { lat: 31.61, lon: 34.77 };                  // Kiryat Gat
+state.hour = 14; state.month = 6; state.north = 0; state.night = false;
+const sunDir = new THREE.Vector3(6, 14, 9).normalize();
+let sunAz = 0, sunEl = 45;
+
+// solar position (NOAA simplified): declination from the day of year, hour angle from local solar time
+function solarPosition(month, hour) {
+  const doy = [0, 17, 47, 75, 105, 135, 162, 198, 228, 258, 288, 318, 344][month];
+  const rad = Math.PI / 180;
+  const g = 360 / 365 * (doy + hour / 24) * rad;
+  const eqTime = 229.18 * (0.000075 + 0.001868 * Math.cos(g) - 0.032077 * Math.sin(g)
+                 - 0.014615 * Math.cos(2 * g) - 0.040849 * Math.sin(2 * g));          // minutes
+  const decl = 0.006918 - 0.399912 * Math.cos(g) + 0.070257 * Math.sin(g)
+             - 0.006758 * Math.cos(2 * g) + 0.000907 * Math.sin(2 * g)
+             - 0.002697 * Math.cos(3 * g) + 0.00148 * Math.sin(3 * g);                // radians
+  const tzOffset = (month >= 4 && month <= 10) ? 3 : 2;                                // Israel summer / winter clock
+  const trueSolar = hour * 60 + eqTime + 4 * KG.lon - 60 * tzOffset;
+  const ha = (trueSolar / 4 - 180) * rad;
+  const lat = KG.lat * rad;
+  const cosZen = Math.sin(lat) * Math.sin(decl) + Math.cos(lat) * Math.cos(decl) * Math.cos(ha);
+  const zen = Math.acos(Math.max(-1, Math.min(1, cosZen)));
+  let az = Math.atan2(Math.sin(ha), Math.cos(ha) * Math.sin(lat) - Math.tan(decl) * Math.cos(lat));
+  az = (az / rad + 180) % 360;                                                         // 0 = north, clockwise
+  return { el: 90 - zen / rad, az };
 }
-state.night = false;
-$('bNight').onclick = e => { state.night = !state.night; e.currentTarget.classList.toggle('on', state.night); e.currentTarget.textContent = state.night ? 'מצב יום' : 'מצב לילה'; applyLighting(); };
+
+function applyLighting(repaintSky = true) {
+  const sp = solarPosition(state.month, state.hour);
+  sunEl = sp.el; sunAz = sp.az;
+  const night = state.night || sunEl <= -1;
+  // azimuth measured from the model's north, which the user sets with the north dial
+  const a = (sp.az + state.north) * Math.PI / 180, e = Math.max(sunEl, 2) * Math.PI / 180;
+  sunDir.set(Math.sin(a) * Math.cos(e), Math.sin(e), -Math.cos(a) * Math.cos(e)).normalize();
+  const low = Math.max(0, Math.min(1, (12 - sunEl) / 14));                             // warmer and weaker near the horizon
+  sun.color.setRGB(1, 0.93 - low * 0.14, 0.80 - low * 0.26);
+  const strength = night ? 0 : 1.1 + 2.1 * Math.max(0, Math.min(1, sunEl / 45));
+  setSun(sunDir.clone().multiplyScalar(18), strength);
+  hemi.intensity = night ? 0.1 : (walk.active ? 0.5 : 0.55) * (0.5 + 0.5 * Math.min(1, Math.max(0, sunEl / 30)));
+  renderer.toneMappingExposure = night ? 0.8 : 1.1;
+  G.lights.children.forEach(l => { l.intensity = l.userData.base * (night ? 2.4 : 0.55); });
+  scene.environmentIntensity = night ? 0.12 : 1;
+  if (repaintSky) {
+    paintSky(sunDir, night ? PAL_NIGHT : (sunEl < 8 ? PAL_DUSK : PAL_DAY));
+    rebuildEnv();
+  }
+  const el = $('sunInfo');
+  if (el) el.textContent = night ? 'אחרי השקיעה' :
+    'גובה ' + sunEl.toFixed(0) + '° · אזימוט ' + sunAz.toFixed(0) + '° (' + compass(sunAz) + ')';
+}
+function compass(az) {
+  const names = ['צפון', 'צפון מזרח', 'מזרח', 'דרום מזרח', 'דרום', 'דרום מערב', 'מערב', 'צפון מערב'];
+  return names[Math.round(az / 45) % 8];
+}
+
+/* ---- sun panel: hour, month and the building's orientation ---- */
+function syncSunUI() {
+  $('hourVal').textContent = String(Math.floor(state.hour)).padStart(2, '0') + ':' +
+    (state.hour % 1 ? '30' : '00');
+  $('monthVal').textContent = ['ינואר','פברואר','מרץ','אפריל','מאי','יוני','יולי','אוגוסט','ספטמבר','אוקטובר','נובמבר','דצמבר'][state.month - 1];
+  $('northVal').textContent = state.north + '°';
+}
+$('sunToggle').onclick = () => $('sunPanel').classList.toggle('hide');
+$('hour').oninput = e => { state.hour = +e.target.value; state.night = false; syncSunUI(); applyLighting(false); scheduleSky(); };
+$('month').oninput = e => { state.month = +e.target.value; syncSunUI(); applyLighting(false); scheduleSky(); };
+$('north').oninput = e => { state.north = +e.target.value; syncSunUI(); applyLighting(false); scheduleSky(); };
+let skyTimer = 0;
+function scheduleSky() { clearTimeout(skyTimer); skyTimer = setTimeout(() => { applyLighting(true); if (pathState.on) { pathState.done = false; pathState.tracer.setScene(scene, camera); } }, 180); }
+
+$('bNight').onclick = e => {
+  state.night = !state.night;
+  state.hour = state.night ? 21 : 14;
+  $('hour').value = state.hour; syncSunUI();
+  e.currentTarget.classList.toggle('on', state.night);
+  e.currentTarget.textContent = state.night ? 'מצב יום' : 'מצב לילה';
+  applyLighting();
+};
 
 /* ---- jump to room + automatic tour ---- */
 const CXP = 565, CZP = 410;
@@ -1476,8 +1565,7 @@ async function startPathTrace(mode) {
     pathState.hidden = [G.labels, G.dims, G.ao, measG, mepRoot].filter(g => g.visible);
     pathState.hidden.forEach(g => g.visible = false);
     pathState.saved = { env: scene.environment, bg: scene.background };
-    const sky = state.night ? SKY_NIGHT : SKY_DAY;      // the float sky doubles as the tracer's HDR environment
-    scene.environment = sky; scene.background = sky;
+    scene.environment = skyTex; scene.background = skyTex;   // the float sky doubles as the tracer's HDR environment
     pt.setScene(scene, camera);
     pathState.on = true; pathState.done = false; pathState.mode = mode;
     btn.textContent = 'עצור (0/' + cfg.target + ')';
@@ -1527,6 +1615,54 @@ renderer.setAnimationLoop(now => {
 
 // test hook (used by the automated render check; harmless in normal use)
 window.__apt = { enterWalk, exitWalk, walk, solids, gotoStop, buildStops, stops, state, applyLighting, composer, n8, renderer, scene, camera };
+
+
+/* =====================================================================
+   8. SHAREABLE LINK: the view, the clock and the mode travel in the URL
+   ===================================================================== */
+function viewState() {
+  const s = { h: state.hour, m: state.month, n: state.north, ni: state.night ? 1 : 0, fx: state.fx ? 1 : 0 };
+  if (walk.active) { s.w = [Math.round(walk.x), Math.round(walk.z), +walk.yaw.toFixed(3), +walk.pitch.toFixed(3)].join(','); }
+  else {
+    const p = camera.position, t = controls.target;
+    s.c = [p.x, p.y, p.z, t.x, t.y, t.z].map(v => +v.toFixed(2)).join(',');
+  }
+  if (state.mep) s.mep = 1;
+  if (state.labels) s.lab = 1;
+  if (state.dims) s.dim = 1;
+  return new URLSearchParams(s).toString();
+}
+$('bLink').onclick = async () => {
+  const url = location.origin + location.pathname + '#' + viewState();
+  history.replaceState(null, '', '#' + viewState());
+  try { await navigator.clipboard.writeText(url); toast('הקישור הועתק. הוא נפתח בדיוק במבט הזה.'); }
+  catch (e) { prompt('העתק את הקישור', url); }
+};
+function restoreView() {
+  if (!location.hash || location.hash.length < 3) return;
+  const q = new URLSearchParams(location.hash.slice(1));
+  const num = (k, d) => q.has(k) ? +q.get(k) : d;
+  state.hour = num('h', state.hour); state.month = num('m', state.month); state.north = num('n', state.north);
+  state.night = q.get('ni') === '1';
+  $('hour').value = state.hour; $('month').value = state.month; $('north').value = state.north;
+  $('bNight').classList.toggle('on', state.night);
+  $('bNight').textContent = state.night ? 'מצב יום' : 'מצב לילה';
+  syncSunUI(); applyLighting();
+  if (q.get('fx') === '0' && state.fx) $('bFx').click();
+  if (q.get('mep') === '1') $('bMep').click();
+  if (q.get('lab') === '1') $('bLab').click();
+  if (q.get('dim') === '1') $('bDim').click();
+  if (q.has('w')) {
+    const [x, z, yaw, pitch] = q.get('w').split(',').map(Number);
+    enterWalk(); walk.x = x; walk.z = z; walk.yaw = yaw; walk.pitch = pitch; placeWalkCamera();
+  } else if (q.has('c')) {
+    const v = q.get('c').split(',').map(Number);
+    fly = null; camera.position.set(v[0], v[1], v[2]); controls.target.set(v[3], v[4], v[5]); controls.update();
+  }
+}
+syncSunUI();
+applyLighting();
+restoreView();
 
 </script>
 </body>
