@@ -281,7 +281,8 @@ G.ceiling.visible = false;
 /* =====================================================================
    2. GENERIC HELPERS
    ===================================================================== */
-const solids = [];                 // collision rectangles [x1,z1,x2,z2] in plan cm
+const solids = [];
+const wallRects = [];                 // collision rectangles [x1,z1,x2,z2] in plan cm
 const v3 = (x, y, z) => new THREE.Vector3((x - CX) * S, y * S, (z - CZ) * S);
 
 function rng(seed) { let a = seed >>> 0; return () => { a = (a + 0x6D2B79F5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
@@ -557,7 +558,9 @@ function wall(x1, z1, x2, z2, material, openings = [], hgt = H, bb = 'none') {
   const seg = (s, e, y1, y2) => {
     if (e - s < 0.5 || y2 - y1 < 0.5) return;
     wb(s, e, t1, t2, y1, y2, material);
-    if (y1 === 0) solids.push(alongX ? [s, t1, e, t2] : [t1, s, t2, e]);
+    const rect = alongX ? [s, t1, e, t2] : [t1, s, t2, e];
+    if (y1 === 0) solids.push(rect);
+    wallRects.push(rect);                                   // every wall face, used to mount sockets and switches flush
   };
   const ops = openings.slice().sort((p, q) => p.a - q.a);
   const runs = []; let cur = a0, rs = a0;
@@ -735,6 +738,20 @@ function lb(g, w, h, d, x, y, z, m, r = 0.5) {              // local box, 5 mm b
   const mesh = new THREE.Mesh(geo, m); mesh.position.set(x * S, (y + h / 2) * S, z * S);
   mesh.castShadow = true; mesh.receiveShadow = true; g.add(mesh); return mesh;
 }
+
+// mixer tap: body, arm reaching over the bowl, downturn and lever
+function tapFix(x, z, dx, dz, reach, base, top) {
+  cylP(x, z, 2.4, base, base + 2.5, MAT.chrome);                                   // escutcheon
+  cylP(x, z, 1.5, base, top, MAT.chrome);                                          // body
+  const ex = x + dx * reach, ez = z + dz * reach;
+  C(Math.min(x, ex) - 1.5 * Math.abs(dz), Math.min(z, ez) - 1.5 * Math.abs(dx),
+    Math.max(x, ex) + 1.5 * Math.abs(dz), Math.max(z, ez) + 1.5 * Math.abs(dx),
+    top - 3, top, MAT.chrome, { cast: false });                                    // arm over the bowl
+  cylP(ex, ez, 1.1, top - 7, top - 2.5, MAT.chrome);                               // downturn
+  C(Math.min(x, x - dx * 7) - 1 * Math.abs(dz), Math.min(z, z - dz * 7) - 1 * Math.abs(dx),
+    Math.max(x, x - dx * 7) + 1 * Math.abs(dz), Math.max(z, z - dz * 7) + 1 * Math.abs(dx),
+    top - 6.5, top - 4.5, MAT.chrome, { cast: false });                            // lever
+}
 function lcyl(g, rTop, rBot, h, x, y, z, m, seg = 28) {
   const mesh = new THREE.Mesh(new THREE.CylinderGeometry(rTop * S, rBot * S, h * S, seg), m);
   mesh.position.set(x * S, (y + h / 2) * S, z * S); mesh.castShadow = true; mesh.receiveShadow = true; g.add(mesh); return mesh;
@@ -864,7 +881,7 @@ function buildKitchen() {
   C(585, 715, 652, 890, 88, 91.2, MAT.quartz, { r: 0.6 });
   C(733, 901, 792, 942, 91.2, 91.5, MAT.steel, { cast: false });                                  // undermount sink + faucet
   C(738, 906, 787, 937, 91.4, 91.7, MAT.alu, { cast: false });
-  cylP(762, 897, 1.8, 91, 119, MAT.chrome); C(760.5, 897, 763.5, 906, 116, 119, MAT.chrome);
+  tapFix(762, 899, 0, 1, 22, 91, 128);                                                               // kitchen mixer over the sink
   C(591, 742, 647, 802, 91.2, 92, MAT.blackGlass, { cast: false });                               // induction cooktop
   for (const [x, z] of [[605, 757], [633, 757], [605, 788], [633, 788]]) cylP(x, z, 9, 92, 92.25, MAT.alu, { cast: false, seg: 32 });
   C(587, 738, 627, 806, 166, 177, MAT.steel, { r: 1 }); C(587, 760, 607, 785, 177, 270, MAT.steel);   // hood
@@ -888,7 +905,7 @@ function buildBathrooms() {
   solid(312, 570, 382, 740); contactShadow(312, 570, 382, 740, 5);
   C(527, 575, 567, 640, 60, 88, MAT.woodWarm, { r: 1.5 }); C(525, 573, 567, 642, 88, 91, MAT.quartz);
   cylP(548, 607, 17, 91, 102, MAT.ceramic); cylP(548, 607, 14.5, 101.5, 102.4, MAT.cabWhite, { cast: false });
-  cylP(560, 607, 1.4, 91, 122, MAT.chrome); C(553, 606, 561, 608, 119, 122, MAT.chrome);
+  tapFix(561, 607, -1, 0, 12, 91, 116);
   C(568.4, 572, 569, 648, 106, 198, MAT.led, { cast: false });                                   // backlit mirror
   C(567.4, 578, 568.4, 642, 112, 192, MAT.mirror, { cast: false });
   solid(525, 573, 569, 642); contactShadow(525, 573, 567, 642, 4, 0.6);
@@ -904,7 +921,7 @@ function buildBathrooms() {
   solid(0, 315, 62, 355);
   C(85, 386, 165, 416, 60, 88, MAT.woodWarm, { r: 1.5 }); C(83, 384, 167, 416, 88, 91, MAT.quartz);
   cylP(125, 401, 17, 91, 102, MAT.ceramic); cylP(125, 401, 14.5, 101.5, 102.4, MAT.cabWhite, { cast: false });
-  cylP(125, 411, 1.4, 91, 120, MAT.chrome); C(124, 404, 126, 412, 117, 120, MAT.chrome);
+  tapFix(125, 412, 0, -1, 11, 91, 116);
   C(86, 414.6, 164, 416, 108, 196, MAT.led, { cast: false }); C(91, 413.6, 159, 414.6, 114, 190, MAT.mirror, { cast: false });
   solid(83, 384, 167, 416); contactShadow(83, 384, 167, 416, 4, 0.6);
 }
@@ -1052,6 +1069,67 @@ for (const [X, Y] of [[935,423],[995,423],[1475,552],[748,1030],[820,1383],[1088
   cone.position.copy(v3(x, 256, z)); spr.add(cone);
 }
 
+
+/* ---- real wall devices: Israeli 86 mm plates with a socket face, a rocker switch or a data jack ---- */
+const DEV = {
+  plate:  new THREE.MeshStandardMaterial({ color: 0xf2f1ee, roughness: 0.45 }),
+  recess: new THREE.MeshStandardMaterial({ color: 0xd9d6d0, roughness: 0.75 }),
+  slot:   new THREE.MeshStandardMaterial({ color: 0x23262b, roughness: 0.9 }),
+  rocker: new THREE.MeshStandardMaterial({ color: 0xfafaf8, roughness: 0.4 }),
+  jack:   new THREE.MeshStandardMaterial({ color: 0x2f3338, roughness: 0.7 })
+};
+function inWall(x, z) {
+  for (const [x1, z1, x2, z2] of wallRects) if (x > x1 - 0.5 && x < x2 + 0.5 && z > z1 - 0.5 && z < z2 + 0.5) return true;
+  return false;
+}
+function wallFace(x, z) {                       // the wall this point sits on, facing into the open room
+  let best = null;
+  for (const [x1, z1, x2, z2] of wallRects) {
+    const cx = Math.max(x1, Math.min(x, x2)), cz = Math.max(z1, Math.min(z, z2));
+    const d = Math.hypot(x - cx, z - cz);
+    if (!best || d < best.d) best = { d, x1, z1, x2, z2 };
+  }
+  if (!best || best.d > 45) return null;
+  const { x1, z1, x2, z2 } = best;
+  const cands = [
+    { nx: -1, nz: 0, px: x1, pz: Math.max(z1 + 1, Math.min(z, z2 - 1)), d: Math.abs(x - x1) },
+    { nx: 1,  nz: 0, px: x2, pz: Math.max(z1 + 1, Math.min(z, z2 - 1)), d: Math.abs(x - x2) },
+    { nx: 0, nz: -1, px: Math.max(x1 + 1, Math.min(x, x2 - 1)), pz: z1, d: Math.abs(z - z1) },
+    { nx: 0, nz: 1,  px: Math.max(x1 + 1, Math.min(x, x2 - 1)), pz: z2, d: Math.abs(z - z2) }
+  ].sort((p, q) => p.d - q.d);
+  for (const c of cands) if (!inWall(c.px + c.nx * 20, c.pz + c.nz * 20)) return c;   // the side with open room
+  return cands[0];
+}
+function lbox(g, w, h, d, x, y, z, m) {         // local box in cm, centred at x,y,z
+  const mesh = new THREE.Mesh(new THREE.BoxGeometry(w * S, h * S, d * S), m);
+  mesh.position.set(x * S, y * S, z * S); mesh.castShadow = false; mesh.receiveShadow = false;
+  g.add(mesh); return mesh;
+}
+function devicePlate(x, z, y, kind, group) {
+  const f = wallFace(x, z) || { nx: 0, nz: 1, px: x, pz: z };
+  const g = new THREE.Group();
+  g.position.copy(v3(f.px + f.nx * 0.4, y, f.pz + f.nz * 0.4));
+  g.rotation.y = Math.atan2(f.nx, f.nz);        // local +z points into the room
+  const P = 8.6, T = 1.1;                        // 86 mm plate, 11 mm deep
+  lbox(g, P, P, T, 0, 0, T / 2, DEV.plate);
+  if (kind === 'socket') {
+    const disc = new THREE.Mesh(new THREE.CylinderGeometry(2.4 * S, 2.4 * S, 0.5 * S, 24), DEV.recess);
+    disc.rotation.x = Math.PI / 2; disc.position.set(0, 0, (T + 0.1) * S); g.add(disc);
+    lbox(g, 0.9, 1.8, 0.5, -1.25, 0.7, T + 0.35, DEV.slot);      // two line pins
+    lbox(g, 0.9, 1.8, 0.5, 1.25, 0.7, T + 0.35, DEV.slot);
+    lbox(g, 0.9, 1.8, 0.5, 0, -1.5, T + 0.35, DEV.slot);          // earth pin below
+  } else if (kind === 'switch') {
+    const r = lbox(g, 5.6, 5.6, 1.1, 0, 0, T + 0.5, DEV.rocker); // rocker, tipped slightly
+    r.rotation.x = -0.06;
+    lbox(g, 5.6, 0.25, 0.2, 0, 0, T + 1.1, DEV.slot);
+  } else {
+    lbox(g, 3.2, 2.4, 0.8, 0, 0.3, T + 0.3, DEV.jack);           // data jack
+    lbox(g, 1.2, 0.8, 0.4, 0, -0.9, T + 0.5, DEV.jack);
+  }
+  group.add(g);
+  return g;
+}
+
 /* ---- electrical points (type: L ceiling light, W wall light, S switch, O outlet, C comm, M shutter motor) ---- */
 const EP = [
   // ceiling lights
@@ -1084,12 +1162,12 @@ for (const [t, X, Y, h] of EP) {
   // symbol
   if (t === 'L') dot(x, 266, z, 6, mm.light, lightG);
   else if (t === 'W') dot(x, yEnd, z, 5.5, mm.light, lightG);
-  else if (t === 'S') box(x - 5, z - 5, x + 5, z + 5, yEnd - 5, yEnd + 5, mm.sw, { group: swG, edge: false, cast: false });
-  else if (t === 'O') box(x - 7, z - 7, x + 7, z + 7, yEnd - 7, yEnd + 7, mm.out, { group: outG, edge: false, cast: false });
-  else if (t === 'C') box(x - 8, z - 8, x + 8, z + 8, yEnd - 8, yEnd + 8, mm.comm, { group: commG, edge: false, cast: false });
+  else if (t === 'S') devicePlate(x, z, yEnd, 'switch', swG);
+  else if (t === 'O') devicePlate(x, z, yEnd, 'socket', outG);
+  else if (t === 'C') devicePlate(x, z, yEnd, 'comm', commG);
   else if (t === 'M') box(x - 12, z - 3.5, x + 12, z + 3.5, yEnd - 3.5, yEnd + 3.5, mm.motor, { group: motorG, edge: false, cast: false });
   // schematic conduit: trunk -> branch along z at ceiling level -> drop to the point
-  run([[x, yTop, TRUNK_Z], [x, yTop, z], [x, yEnd, z]], 1.3, conMat[t], conduitG);
+  run([[x, yTop, TRUNK_Z], [x, yTop, z], [x, yEnd, z]], 0.7, conMat[t], conduitG);
   const e = extent[t] || (extent[t] = [x, x]);
   e[0] = Math.min(e[0], x); e[1] = Math.max(e[1], x);
 }
@@ -1104,7 +1182,7 @@ for (const [t, X, Y, h] of EP) {
     const xs = groups[k].flatMap(t => extent[t] || []);
     const x0 = Math.min(...xs), x1 = Math.max(1112 - off[k], ...xs);
     const y = lvl[k === 'S' ? 'S' : k];
-    run([[1112 - off[k], 185, pz0], [1112 - off[k], y, pz0], [1112 - off[k], y, TRUNK_Z], [x0, y, TRUNK_Z]], 2.2, k === 'L' ? mm.cLight : k === 'S' ? mm.cOut : mm.cComm, conduitG);
+    run([[1112 - off[k], 185, pz0], [1112 - off[k], y, pz0], [1112 - off[k], y, TRUNK_Z], [x0, y, TRUNK_Z]], 1.4, k === 'L' ? mm.cLight : k === 'S' ? mm.cOut : mm.cComm, conduitG);
   }
   // 3x16A / 400 V breaker box (h = 80) in the utility area
   const [bx, bz] = px(800, 1383);
@@ -1134,8 +1212,6 @@ dimLine(710, 150, 1125, 150, '415');      dimLine(585, 745, 1125, 745, '540');
 dimLine(775, 120, 1075, 120, '300');      dimLine(790, -149, 790, 112, '261');
 
 // symbols stay visible through furniture
-for (const m of [mm.out, mm.comm, mm.sw]) { m.depthTest = false; }
-for (const g of [outG, commG, swG]) g.traverse(o => { if (o.isMesh) o.renderOrder = 10; });
 
 /* =====================================================================
    7. MODES, LEGEND, WALKTHROUGH
@@ -1763,7 +1839,7 @@ renderer.setAnimationLoop(now => {
 });
 
 // test hook (used by the automated render check; harmless in normal use)
-window.__apt = { enterWalk, exitWalk, walk, solids, gotoStop, buildStops, stops, state, applyLighting, composer, n8, renderer, scene, camera };
+window.__apt = { enterWalk, exitWalk, walk, solids, gotoStop, buildStops, stops, state, applyLighting, composer, n8, renderer, scene, camera, outG, swG, commG };
 
 
 /* =====================================================================
