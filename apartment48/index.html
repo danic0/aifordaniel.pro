@@ -42,7 +42,15 @@
   button.on { background: #1d2733; color: #fff; }
   button.walk { background: #2e7d5b; color: #fff; }
   button.mini { padding: 4px 10px; font-size: 12px; box-shadow: 0 0 0 1px #d5dbe3; }
-  #hint { position: fixed; top: 12px; left: 12px; font-size: 12px; color: #3d4a59; background: rgba(255,255,255,.85); padding: 6px 10px; border-radius: 8px; }
+  #sunDial { position: fixed; top: 12px; left: 12px; width: 140px; background: rgba(255,255,255,.9); border-radius: 14px;
+             box-shadow: 0 2px 12px rgba(0,0,0,.15); padding: 6px 6px 8px; text-align: center; z-index: 4; }
+  #sunDial svg { display: block; }
+  #dialText { font-size: 12px; color: #5a6775; line-height: 1.35; }
+  #dialText b { display: block; font-size: 15px; color: #1d2733; direction: ltr; }
+  #dialText span { color: #5a6775; font-size: 11.5px; }
+  #sunDial.night #dialSun circle { fill: #c9d6e6; }
+  @media (max-width: 820px), (pointer: coarse) and (max-width: 1100px) { #sunDial { width: 104px; } #sunDial svg { width: 104px; height: 104px; } }
+  #hint { position: fixed; top: 212px; left: 12px; max-width: 152px; line-height: 1.5; font-size: 12px; color: #3d4a59; background: rgba(255,255,255,.85); padding: 6px 10px; border-radius: 8px; }
   #cross { position: fixed; left: 50%; top: 50%; width: 6px; height: 6px; margin: -3px 0 0 -3px; border-radius: 50%; background: rgba(255,255,255,.9); box-shadow: 0 0 0 1px rgba(0,0,0,.45); display: none; pointer-events: none; }
   #walkHint { position: fixed; top: 14px; left: 50%; transform: translateX(-50%); display: none; background: rgba(20,24,30,.72); color: #fff; padding: 9px 16px; border-radius: 10px; font-size: 13px; pointer-events: none; text-align: center; }
   .lg { display: flex; align-items: center; gap: 6px; padding: 2px 0; cursor: pointer; user-select: none; }
@@ -90,6 +98,23 @@
 
 <button id="bPanel">פרטים ומקרא</button>
 <div id="stick"><i></i></div>
+<div id="sunDial">
+  <svg viewBox="0 0 140 140" width="140" height="140">
+    <defs>
+      <linearGradient id="rayGrad" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0%" stop-color="#ffb648" stop-opacity="0.95"/>
+        <stop offset="100%" stop-color="#ffb648" stop-opacity="0"/>
+      </linearGradient>
+    </defs>
+    <circle cx="70" cy="70" r="54" fill="rgba(255,255,255,.72)" stroke="#c8d2dd"/>
+    <circle cx="70" cy="70" r="34" fill="none" stroke="#dfe6ee"/>
+    <g id="dialRay"><path d="M70 24 L58 70 L82 70 Z" fill="url(#rayGrad)"/></g>
+    <rect id="dialPlan" x="56" y="54" width="28" height="32" rx="3" fill="#8e9aa8" opacity=".55"/>
+    <g id="dialCompass" font-size="11" font-weight="700" fill="#5a6775" text-anchor="middle"></g>
+    <g id="dialSun"><circle cx="70" cy="24" r="7" fill="#ffb12e" stroke="#fff" stroke-width="1.5"/></g>
+  </svg>
+  <div id="dialText"><b id="dialHour">14:00</b><span id="dialInfo"></span></div>
+</div>
 <div id="hint">גרור: סיבוב · גלגלת: זום · קליק ימני: הזזה</div>
 <div id="cross"></div>
 <div id="walkHint">WASD / חיצים: תנועה · עכבר (או גרירה): הסתכלות · Shift: ריצה · M: סימון נקודת מדידה · ESC: יציאה לתצוגת בובות</div>
@@ -1209,8 +1234,30 @@ function applyLighting(repaintSky = true) {
     rebuildEnv();
   }
   const el = $('sunInfo');
-  if (el) el.textContent = night ? 'אחרי השקיעה' :
-    'גובה ' + sunEl.toFixed(0) + '° · אזימוט ' + sunAz.toFixed(0) + '° (' + compass(sunAz) + ')';
+  const txt = night ? 'אחרי השקיעה' : 'גובה ' + sunEl.toFixed(0) + '° · אזימוט ' + sunAz.toFixed(0) + '° (' + compass(sunAz) + ')';
+  if (el) el.textContent = txt;
+  updateDial(night, txt);
+}
+
+/* ---- top-left dial: where the sun stands over the flat and where its light comes in ---- */
+const DIAL_DIRS = [['צ', 0], ['מז', 90], ['ד', 180], ['מע', 270]];
+function updateDial(night, txt) {
+  const dial = $('sunDial'); if (!dial) return;
+  const a = (sunAz + state.north) % 360;                 // the sun's bearing in the model's own frame
+  $('dialSun').setAttribute('transform', 'rotate(' + a + ' 70 70)');
+  $('dialRay').setAttribute('transform', 'rotate(' + a + ' 70 70)');
+  $('dialRay').style.opacity = night ? 0.08 : (0.35 + 0.65 * Math.min(1, Math.max(0, sunEl / 40)));
+  dial.classList.toggle('night', night);
+  $('dialHour').textContent = String(Math.floor(state.hour)).padStart(2, '0') + ':' + (state.hour % 1 ? '30' : '00');
+  $('dialInfo').textContent = night ? 'אחרי השקיעה' : 'גובה ' + sunEl.toFixed(0) + '° · ' + compass(sunAz);
+  const g = $('dialCompass');
+  if (g.dataset.north !== String(state.north)) {
+    g.dataset.north = String(state.north);
+    g.innerHTML = DIAL_DIRS.map(([name, deg]) => {
+      const r = (deg + state.north - 90) * Math.PI / 180;
+      return '<text x="' + (70 + 46 * Math.cos(r)).toFixed(1) + '" y="' + (70 + 46 * Math.sin(r) + 4).toFixed(1) + '">' + name + '</text>';
+    }).join('');
+  }
 }
 function compass(az) {
   const names = ['צפון', 'צפון מזרח', 'מזרח', 'דרום מזרח', 'דרום', 'דרום מערב', 'מערב', 'צפון מערב'];
