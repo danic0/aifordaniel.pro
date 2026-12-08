@@ -4,11 +4,13 @@
 <script src="/gate.js"></script>
 <meta name="robots" content="noindex">
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#dfe5ec">
 <title>דירה 48 · כרמי הפארק · הדמיה תלת ממדית</title>
 <style>
   html, body { margin: 0; height: 100%; overflow: hidden; background: #dfe5ec; font-family: Arial, "Segoe UI", sans-serif; }
-  canvas { display: block; }
+  canvas { display: block; touch-action: none; }
+  * { -webkit-tap-highlight-color: transparent; }
   #panel {
     position: fixed; top: 12px; right: 12px; width: 258px; padding: 12px 14px;
     background: rgba(255,255,255,.93); border-radius: 12px; box-shadow: 0 2px 14px rgba(0,0,0,.16);
@@ -39,6 +41,28 @@
   .lg.dim { opacity: .45; }
   .dot { display: inline-block; width: 10px; height: 10px; border-radius: 2px; flex: none; }
   #legendBar { display: flex; gap: 6px; margin: 8px 0 2px; }
+
+  /* ---- touch joystick (walkthrough on phones / tablets) ---- */
+  #stick { position: fixed; display: none; width: 124px; height: 124px; border-radius: 50%;
+           background: rgba(255,255,255,.18); border: 2px solid rgba(255,255,255,.5); touch-action: none; z-index: 6; }
+  #stick i { position: absolute; left: 50%; top: 50%; width: 52px; height: 52px; margin: -26px 0 0 -26px;
+             border-radius: 50%; background: rgba(255,255,255,.75); box-shadow: 0 2px 8px rgba(0,0,0,.35); }
+  #bPanel { position: fixed; top: 12px; right: 12px; display: none; z-index: 7; }
+
+  /* ---- phones and small tablets ---- */
+  @media (max-width: 820px), (pointer: coarse) and (max-width: 1100px) {
+    #bPanel { display: block; }
+    #panel { top: 56px; right: 10px; left: 10px; width: auto; max-height: 62%; font-size: 14px; }
+    #panel.hide { display: none; }
+    #hint { display: none; }
+    #bar { bottom: calc(10px + env(safe-area-inset-bottom)); left: 0; right: 0; transform: none; max-width: 100%;
+           flex-wrap: nowrap; overflow-x: auto; justify-content: flex-start; padding: 4px 10px; gap: 7px;
+           scrollbar-width: none; -webkit-overflow-scrolling: touch; }
+    #bar::-webkit-scrollbar { display: none; }
+    #bar button, #bar select { flex: none; padding: 11px 15px; font-size: 14px; }
+    #walkHint { font-size: 12px; max-width: 92%; }
+    #toast { top: 60px; font-size: 14px; }
+  }
 </style>
 <script type="importmap">
 { "imports": {
@@ -49,6 +73,8 @@
 </head>
 <body>
 
+<button id="bPanel">פרטים ומקרא</button>
+<div id="stick"><i></i></div>
 <div id="hint">גרור: סיבוב · גלגלת: זום · קליק ימני: הזזה</div>
 <div id="cross"></div>
 <div id="walkHint">WASD / חיצים: תנועה · עכבר (או גרירה): הסתכלות · Shift: ריצה · ESC: יציאה לתצוגת בובות</div>
@@ -99,8 +125,9 @@ const S = 0.01;            // cm -> meters
 const H = 270;             // wall height (cm)
 const CX = 565, CZ = 410;  // plan centre, so the model sits around the origin
 
-const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
-renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+const MOBILE = matchMedia('(pointer: coarse)').matches || innerWidth < 820;   // phones and tablets: lighter settings
+const renderer = new THREE.WebGLRenderer({ antialias: !MOBILE, powerPreference: 'high-performance' });
+renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, MOBILE ? 1.5 : 2));
 renderer.setSize(innerWidth, innerHeight);
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1.1;
@@ -130,7 +157,7 @@ const hemi = new THREE.HemisphereLight(0xfff3df, 0xd8c7a6, 0.6);
 scene.add(hemi);
 const sun = new THREE.DirectionalLight(0xffeccc, 2.2);
 sun.castShadow = true;
-sun.shadow.mapSize.set(4096, 4096);
+sun.shadow.mapSize.set(MOBILE ? 1536 : 4096, MOBILE ? 1536 : 4096);
 Object.assign(sun.shadow.camera, { left: -10, right: 10, top: 10, bottom: -10, near: 1, far: 50 });
 sun.shadow.bias = -0.0003;
 sun.shadow.normalBias = 0.02;
@@ -1036,6 +1063,8 @@ const LEGEND = [
     ['לוח ומפסק 3×16A', '#3d4450', [panelG]],
     ['קווי הולכה (סכמה)', '#b58a00', [conduitG]] ] }
 ];
+$('bPanel').onclick = () => $('panel').classList.toggle('hide');
+if (MOBILE) $('panel').classList.add('hide');
 const legendEl = $('legend'), allBoxes = [], mepRows = [];
 for (const sec of LEGEND) {
   const head = document.createElement('label'); head.className = 'lg head';
@@ -1170,6 +1199,7 @@ function enterWalk() {
   camera.fov = 80; camera.updateProjectionMatrix();
   $('bWalk').classList.add('on'); $('bWalk').textContent = 'יציאה מהסיור';
   $('cross').style.display = 'block'; $('walkHint').style.display = 'block'; $('hint').style.display = 'none';
+  if (MOBILE) { $('walkHint').textContent = 'ג׳ויסטיק: תנועה · גרירה על המסך: הסתכלות · כפתור יציאה: חזרה לתצוגת בובות'; showStick(true); }
   placeWalkCamera();
   try { const p = renderer.domElement.requestPointerLock(); if (p && p.catch) p.catch(() => {}); } catch (e) {}
 }
@@ -1184,7 +1214,7 @@ function exitWalk() {
   camera.position.copy(walk.saved.pos); controls.target.copy(walk.saved.tgt);
   controls.enabled = true; controls.update();
   $('bWalk').classList.remove('on'); $('bWalk').textContent = 'סיור רגלי בדירה';
-  $('cross').style.display = 'none'; $('walkHint').style.display = 'none'; $('hint').style.display = 'block';
+  $('cross').style.display = 'none'; $('walkHint').style.display = 'none'; $('hint').style.display = 'block'; showStick(false);
   setActive('bIso'); flyTo(new THREE.Vector3(2.8, 13.2, 11.2));
 }
 $('bWalk').onclick = () => walk.active ? exitWalk() : enterWalk();
@@ -1218,17 +1248,52 @@ dom.addEventListener('pointerdown', () => {
 });
 addEventListener('pointerup', () => { walk.drag = false; });
 
+/* ---- touch: on-screen joystick for movement, drag anywhere else to look ---- */
+const stickEl = $('stick'), knob = stickEl.firstElementChild;
+const touch = { move: null, look: null, dx: 0, dy: 0 };
+function showStick(on) {
+  if (!MOBILE) return;
+  stickEl.style.display = on ? 'block' : 'none';
+  $('bPanel').style.display = on ? 'none' : 'block';
+  if (on) setTimeout(() => { if (walk.active) $('walkHint').style.display = 'none'; }, 6000);
+  if (on) { stickEl.style.left = '18px'; stickEl.style.bottom = 'calc(72px + env(safe-area-inset-bottom))'; }
+  touch.move = null; touch.dx = touch.dy = 0; knob.style.transform = '';
+}
+stickEl.addEventListener('pointerdown', e => { e.preventDefault(); touch.move = e.pointerId; try { stickEl.setPointerCapture(e.pointerId); } catch (err) {} stickMove(e); });
+stickEl.addEventListener('pointermove', e => { if (e.pointerId === touch.move) stickMove(e); });
+function stickEnd(e) { if (e.pointerId !== touch.move) return; touch.move = null; touch.dx = touch.dy = 0; knob.style.transform = ''; }
+stickEl.addEventListener('pointerup', stickEnd); stickEl.addEventListener('pointercancel', stickEnd);
+function stickMove(e) {
+  const r = stickEl.getBoundingClientRect(), R = r.width / 2;
+  let dx = e.clientX - (r.left + R), dy = e.clientY - (r.top + R);
+  const d = Math.hypot(dx, dy) || 1, cl = Math.min(d, R) / d;
+  dx *= cl; dy *= cl;
+  knob.style.transform = `translate(${dx}px, ${dy}px)`;
+  touch.dx = dx / R; touch.dy = dy / R;
+}
+dom.addEventListener('touchmove', e => { if (walk.active) e.preventDefault(); }, { passive: false });
+dom.addEventListener('pointerdown', e => { if (walk.active && e.pointerType === 'touch' && touch.look === null) { touch.look = e.pointerId; touch.lx = e.clientX; touch.ly = e.clientY; } });
+dom.addEventListener('pointermove', e => {
+  if (!walk.active || e.pointerId !== touch.look) return;
+  look((e.clientX - touch.lx) * 1.5, (e.clientY - touch.ly) * 1.5);
+  touch.lx = e.clientX; touch.ly = e.clientY;
+});
+function lookEnd(e) { if (e.pointerId === touch.look) touch.look = null; }
+addEventListener('pointerup', lookEnd); addEventListener('pointercancel', lookEnd);
+
 function updateWalk(dt) {
   const k = walk.keys;
   if (k.ArrowLeft) walk.yaw += 1.8 * dt;
   if (k.ArrowRight) walk.yaw -= 1.8 * dt;
-  const fwd = (k.KeyW || k.ArrowUp ? 1 : 0) - (k.KeyS || k.ArrowDown ? 1 : 0);
-  const str = (k.KeyD ? 1 : 0) - (k.KeyA ? 1 : 0);
+  let fwd = (k.KeyW || k.ArrowUp ? 1 : 0) - (k.KeyS || k.ArrowDown ? 1 : 0);
+  let str = (k.KeyD ? 1 : 0) - (k.KeyA ? 1 : 0);
+  if (touch.move !== null) { fwd += -touch.dy; str += touch.dx; }       // on-screen joystick
   const speed = (k.ShiftLeft || k.ShiftRight) ? 250 : 140;           // cm / s
   const s = Math.sin(walk.yaw), c = Math.cos(walk.yaw);
   let wx = -s * fwd + c * str, wz = -c * fwd - s * str;
   const len = Math.hypot(wx, wz) || 1;
-  if (fwd || str) { wx = wx / len * speed; wz = wz / len * speed; } else { wx = wz = 0; }
+  const mag = Math.min(1, Math.hypot(fwd, str));
+  if (mag > 0.05) { wx = wx / len * speed * mag; wz = wz / len * speed * mag; } else { wx = wz = 0; }
   const a = Math.min(1, dt * 9);                                       // smooth acceleration
   walk.vx += (wx - walk.vx) * a; walk.vz += (wz - walk.vz) * a;
   const nx = walk.x + walk.vx * dt, nz = walk.z + walk.vz * dt;
@@ -1248,7 +1313,8 @@ composer.addPass(gtao);
 const bloom = new UnrealBloomPass(new THREE.Vector2(innerWidth, innerHeight), 0.18, 0.6, 0.92);
 composer.addPass(bloom);
 composer.addPass(new OutputPass());
-state.fx = true;
+state.fx = !MOBILE;
+if (MOBILE) $('bFx').classList.remove('on');
 function renderFrame() { if (state.fx) composer.render(); else renderer.render(scene, camera); }
 $('bFx').onclick = e => { state.fx = !state.fx; e.currentTarget.classList.toggle('on', state.fx); };
 $('bShot').onclick = () => {
