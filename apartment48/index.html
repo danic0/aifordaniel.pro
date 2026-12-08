@@ -861,14 +861,20 @@ function buildShelf(g, w = 170, d = 30, h = 200) {
 
 /* ---- living / dining ---- */
 function buildSofaL(g) {
-  lb(g, 260, 18, 95, 0, 0, 0, MAT.fabricGray, 3);                                  // main run, local x = along the sofa
-  for (const x of [-86, 0, 86]) { lb(g, 84, 16, 70, x, 18, 10, MAT.fabricGray, 6); lb(g, 84, 38, 22, x, 34, -36, MAT.fabricGray, 7); }
-  lb(g, 18, 50, 95, -121, 0, 0, MAT.fabricGray, 5);
-  lb(g, 90, 18, 90, 85, 0, 92.5, MAT.fabricGray, 3); lb(g, 84, 16, 84, 85, 18, 92.5, MAT.fabricGray, 6);   // chaise
-  lb(g, 18, 50, 185, 121, 0, 45, MAT.fabricGray, 5);
-  lb(g, 38, 36, 12, -72, 34, -22, MAT.terracotta, 5); lb(g, 38, 36, 12, -30, 34, -22, MAT.mustard, 5);
-  lb(g, 38, 36, 12, 40, 34, -22, MAT.sage, 5); lb(g, 38, 36, 12, 90, 34, -22, MAT.fabricBeige, 5);
-  lb(g, 60, 4, 38, 118, 50, 60, MAT.fabricDark, 2);                                // throw on the chaise arm
+  for (const [lx, lz] of [[-115, -38], [115, -38], [-115, 38], [115, 38], [85, 125]])
+    lb(g, 7, 13, 7, lx, 0, lz, MAT.woodWarm, 1);                                   // it should stand on legs, not on the floor
+  lb(g, 260, 18, 95, 0, 13, 0, MAT.fabricGray, 5);                                 // main run, local x = along the sofa
+  for (const x of [-86, 0, 86]) {
+    lb(g, 83, 17, 70, x, 31, 10, MAT.fabricGray, 8);                               // seat cushions, softly rounded
+    lb(g, 1.2, 15, 66, x - 42, 32, 10, MAT.fabricDark, 0.5);                       // piping between them
+    lb(g, 84, 40, 22, x, 47, -36, MAT.fabricGray, 9);                              // back cushions
+  }
+  lb(g, 18, 52, 95, -121, 13, 0, MAT.fabricGray, 7);
+  lb(g, 90, 18, 90, 85, 13, 92.5, MAT.fabricGray, 5); lb(g, 84, 16, 84, 85, 31, 92.5, MAT.fabricGray, 8);  // chaise
+  lb(g, 18, 52, 185, 121, 13, 45, MAT.fabricGray, 7);
+  lb(g, 38, 38, 13, -72, 47, -22, MAT.terracotta, 6); lb(g, 38, 38, 13, -30, 47, -22, MAT.mustard, 6);
+  lb(g, 38, 38, 13, 40, 47, -22, MAT.sage, 6); lb(g, 38, 38, 13, 90, 47, -22, MAT.fabricBeige, 6);
+  lb(g, 60, 5, 38, 118, 63, 60, MAT.fabricDark, 2.5);                                // throw on the chaise arm
 }
 function buildCoffeeTable(g, w = 110, d = 60) {
   lb(g, w, 4, d, 0, 36, 0, MAT.woodWarm, 1.5);
@@ -1045,14 +1051,11 @@ function stageFurniture() {
   // bedroom 1: art over the bed, rug, throw, books and a plant
   artwork(470, 2.5, 530, 4.5, 150, 205, 0); artwork(545, 2.5, 595, 4.5, 158, 200, 1);
   rug(560, 300, 200, 150);
-  C(430, 232, 610, 268, 51, 54, MAT.fabricBeige, { r: 2, cast: false });        // throw folded across the foot
-  cushion(455, 118, 44, 20, 52, MAT.terracotta); cushion(455, 162, 44, 20, 52, MAT.sage);
   books(424, 72, 4, 46); bowl(437, 288, 6, 46);
   plant(660, 60, 'fig', 0.8);
   // bedroom 2: art, rug, desk clutter
   artwork(60, 2.5, 120, 4.5, 150, 200, 2); artwork(135, 2.5, 175, 4.5, 156, 194, 3);
   rug(150, 258, 180, 130);
-  cushion(48, 100, 42, 20, 52, MAT.mustard); cushion(48, 142, 42, 20, 52, MAT.fabricGray);
   books(240, 30, 5, 76); bowl(300, 34, 7, 76, MAT.sage);
   plant(360, 262, 'lavender', 0.75);
   // mamad: art, rug, boxes and books on the shelf, plant
@@ -1062,9 +1065,6 @@ function stageFurniture() {
   books(268, 700, 5, 150, 0);
   plant(255, 760, 'olive', 0.7);
   // living room: cushions, throw, coffee table objects, gallery wall, floor lamp
-  cushion(1098, 205, 44, 44, 60, MAT.terracotta); cushion(1098, 255, 44, 44, 60, MAT.fabricBeige);
-  cushion(1098, 350, 44, 44, 60, MAT.sage); cushion(1060, 398, 44, 44, 60, MAT.fabricGray);
-  C(1040, 215, 1090, 275, 58, 63, MAT.fabricBeige, { r: 3, cast: false });      // throw folded on the seat
   books(835, 276, 4, 41); bowl(878, 300, 9, 41, MAT.ceramic);
   artwork(1121, 230, 1123, 300, 120, 180, 5); artwork(1121, 320, 1123, 375, 128, 172, 1);
   cylP(760, 190, 2, 2, 140, MAT.alu); cylP(760, 190, 16, 140, 162, MAT.lampShade, { rBot: 13 });
