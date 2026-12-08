@@ -33,6 +33,15 @@
   #sunInfo { color: #4b5a6b; font-size: 12px; margin-top: 4px; }
   #sunPanel .hintline { color: #6b7886; font-size: 11.5px; margin-top: 6px; line-height: 1.45; }
   @media (max-width: 820px), (pointer: coarse) and (max-width: 1100px) { #sunPanel { bottom: 90px; left: 10px; right: 10px; width: auto; } }
+  #timeBar { position: fixed; top: 14px; left: 50%; transform: translateX(-50%); width: min(460px, calc(100% - 340px));
+             background: rgba(255,255,255,.9); border-radius: 14px; box-shadow: 0 2px 12px rgba(0,0,0,.15); padding: 9px 14px 6px; z-index: 5; }
+  #timeSlider { width: 100%; margin: 0; -webkit-appearance: none; appearance: none; height: 12px; border-radius: 8px; outline: none;
+                background: linear-gradient(90deg, #121a2a 0%, #3b3350 14%, #e8884a 26%, #ffd9a0 38%, #cfe2f2 62%, #8fb6dd 86%, #35507d 100%); }
+  #timeSlider::-webkit-slider-thumb { -webkit-appearance: none; width: 20px; height: 20px; border-radius: 50%; background: #fff;
+                box-shadow: 0 1px 5px rgba(0,0,0,.4); cursor: pointer; border: 2px solid #1d2733; }
+  #timeSlider::-moz-range-thumb { width: 18px; height: 18px; border-radius: 50%; background: #fff; border: 2px solid #1d2733; cursor: pointer; }
+  #timeLabels { display: flex; justify-content: space-between; font-size: 10.5px; color: #6b7886; margin-top: 3px; }
+  @media (max-width: 820px), (pointer: coarse) and (max-width: 1100px) { #timeBar { width: calc(100% - 24px); top: 10px; } }
   #bar { position: fixed; bottom: 14px; left: 50%; transform: translateX(-50%); display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; max-width: calc(100% - 300px); }
   button {
     border: 0; border-radius: 999px; padding: 9px 16px; font-size: 13px; cursor: pointer;
@@ -140,6 +149,10 @@
 </div>
 
 <div id="toast"></div>
+<div id="timeBar">
+  <input id="timeSlider" type="range" min="4" max="23.5" step="0.25" value="14">
+  <div id="timeLabels"><span>בוקר</span><span>צהריים</span><span>שקיעה</span><span>לילה</span></div>
+</div>
 <div id="sunPanel" class="hide">
   <div class="row"><label>שעה</label><input id="hour" type="range" min="4" max="21" step="0.5" value="14"><b id="hourVal">14:00</b></div>
   <div class="row"><label>חודש</label><input id="month" type="range" min="1" max="12" step="1" value="6"><b id="monthVal">יוני</b></div>
@@ -216,6 +229,13 @@ const PAL_DAY   = { zenith: 0x5b8fd0, horizon: 0xdfe6ec, ground: 0xb3ada3, expos
 const PAL_DUSK  = { zenith: 0x37527e, horizon: 0xe8b584, ground: 0x6b625a, exposure: 0.55, glow: 2.4, sun: 60  };
 const PAL_NIGHT = { zenith: 0x05080f, horizon: 0x141b28, ground: 0x0b0c10, exposure: 0.35, glow: 0,   sun: 0   };
 const _zc = new THREE.Color(), _hc = new THREE.Color(), _gc = new THREE.Color(), _cc = new THREE.Color();
+const _pa = new THREE.Color(), _pb = new THREE.Color();
+function mixPal(a, b, t) {                      // smooth palette blend: day -> dusk -> night
+  const c = k => '#' + _pa.set(a[k]).lerp(_pb.set(b[k]), t).getHexString();
+  return { zenith: c('zenith'), horizon: c('horizon'), ground: c('ground'),
+           exposure: a.exposure + (b.exposure - a.exposure) * t,
+           glow: a.glow + (b.glow - a.glow) * t, sun: a.sun + (b.sun - a.sun) * t };
+}
 function paintSky(sunDir, pal) {
   _zc.set(pal.zenith); _hc.set(pal.horizon); _gc.set(pal.ground);
   const sx = sunDir.x, sy = sunDir.y, sz = sunDir.z;
@@ -262,6 +282,7 @@ scene.add(hemi);
 const sun = new THREE.DirectionalLight(0xffeccc, 2.2);
 sun.castShadow = true;
 sun.shadow.mapSize.set(MOBILE ? 1536 : 4096, MOBILE ? 1536 : 4096);
+sun.shadow.radius = MOBILE ? 2 : 5;        // softer shadow edges
 Object.assign(sun.shadow.camera, { left: -10, right: 10, top: 10, bottom: -10, near: 1, far: 50 });
 sun.shadow.bias = -0.0003;
 sun.shadow.normalBias = 0.02;
@@ -431,13 +452,22 @@ const tileGrayMap = makeTileTexture('#c9c5bd', 9, 3);
 const woodMap = makeWoodTexture();
 const oakLightMap = makeWoodTexture([198, 172, 138], 17);
 
+function glowTexture() {
+  const c = document.createElement('canvas'); c.width = c.height = 128;
+  const g = c.getContext('2d'), gr = g.createRadialGradient(64, 64, 0, 64, 64, 64);
+  gr.addColorStop(0, 'rgba(255,236,200,0.95)'); gr.addColorStop(0.35, 'rgba(255,224,170,0.35)');
+  gr.addColorStop(1, 'rgba(255,214,150,0)');
+  g.fillStyle = gr; g.fillRect(0, 0, 128, 128);
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
+}
+const GLOW_TEX = glowTexture();
 const MAT = {
   plaster:  P(0xF5F3EF, 0.85),
   ceiling:  P(0xffffff, 0.9),
   base:     P(0xffffff, 0.55),
-  tile:     P(0xffffff, 0.35, { map: tileMap, envMapIntensity: 0.55 }),
-  tileGray: P(0xffffff, 0.35, { map: tileGrayMap, envMapIntensity: 0.55 }),
-  parquet:  P(0xffffff, 0.55, { map: makeParquetTexture() }),
+  tile:     P(0xffffff, 0.26, { map: tileMap, envMapIntensity: 0.9 }),      // polished porcelain: picks up sky and lamps
+  tileGray: P(0xffffff, 0.28, { map: tileGrayMap, envMapIntensity: 0.85 }),
+  parquet:  P(0xffffff, 0.42, { map: makeParquetTexture(), envMapIntensity: 0.6 }),
   deck:     P(0xffffff, 0.8, { map: makeDeckTexture() }),
   threshold:P(0xb9b5ad, 0.4),
   glass:    new THREE.MeshPhysicalMaterial({ color: 0xcfe8f3, transparent: true, opacity: 0.2, roughness: 0.08, metalness: 0, clearcoat: 1, clearcoatRoughness: 0.05, envMapIntensity: 1.6, depthWrite: false }),
@@ -627,6 +657,7 @@ balustrade(706, -153, 706, -24);
 // base plate under the whole flat
 box(-60, -200, 1190, 1015, -12, 0, MAT.plinth, { cast: false, group: G.floors });
 
+const glows = [];
 /* ---- rooms: floors, ceilings, labels ---- */
 function floorMesh(x1, z1, x2, z2, material, tileCm) {
   const geo = new THREE.BoxGeometry((x2 - x1) * S, 2 * S, (z2 - z1) * S);
@@ -695,6 +726,8 @@ for (const [x1, z1, x2, z2] of ceilingRects) {
     const x = x1 + (i + 0.5) * (x2 - x1) / nx, z = z1 + (k + 0.5) * (z2 - z1) / nz;
     const disc = new THREE.Mesh(new THREE.CircleGeometry(5.5 * S, 20), MAT.spot);
     disc.rotation.x = Math.PI / 2; disc.position.copy(v3(x, H - 0.3, z)); G.ceiling.add(disc);
+    const halo = new THREE.Sprite(new THREE.SpriteMaterial({ map: GLOW_TEX, blending: THREE.AdditiveBlending, transparent: true, depthWrite: false, opacity: 0 }));
+    halo.scale.set(0.95, 0.95, 1); halo.position.copy(v3(x, H - 6, z)); halo.userData.glow = 1; G.ceiling.add(halo); glows.push(halo);
     const ring = new THREE.Mesh(new THREE.RingGeometry(5.5 * S, 7.5 * S, 20), MAT.alu);
     ring.rotation.x = Math.PI / 2; ring.position.copy(v3(x, H - 0.35, z)); G.ceiling.add(ring);
   }
@@ -782,6 +815,8 @@ function buildNightstand(g) {
   lb(g, 41, 0.8, 0.8, 0, 22, 20.2, MAT.alu);
   lcyl(g, 6, 6, 3, 0, 48, 0, MAT.steel); lcyl(g, 1, 1, 24, 0, 51, 0, MAT.steel);
   lcyl(g, 10, 14, 17, 0, 74, 0, MAT.lampShade, 24);                                // warm bedside lamp
+  { const hl = new THREE.Sprite(new THREE.SpriteMaterial({ map: GLOW_TEX, blending: THREE.AdditiveBlending, transparent: true, depthWrite: false, opacity: 0 }));
+    hl.scale.set(0.85, 0.85, 1); hl.position.set(0, 0.82, 0); g.add(hl); glows.push(hl); }
 }
 function buildWardrobe(g, w, d, h = 270) {
   lb(g, w, h, d, 0, 0, 0, MAT.cabWhite);
@@ -1301,23 +1336,30 @@ function solarPosition(month, hour) {
   return { el: 90 - zen / rad, az };
 }
 
+function smoothstep(a, b, x) { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); }
 function applyLighting(repaintSky = true) {
   const sp = solarPosition(state.month, state.hour);
   sunEl = sp.el; sunAz = sp.az;
+  const dusk = 1 - smoothstep(-5, 9, sunEl);        // 0 = full day, 1 = night: everything below rides on this
   const night = state.night || sunEl <= -1;
   // azimuth measured from the model's north, which the user sets with the north dial
   const a = (sp.az + state.north) * Math.PI / 180, e = Math.max(sunEl, 2) * Math.PI / 180;
   sunDir.set(Math.sin(a) * Math.cos(e), Math.sin(e), -Math.cos(a) * Math.cos(e)).normalize();
-  const low = Math.max(0, Math.min(1, (12 - sunEl) / 14));                             // warmer and weaker near the horizon
-  sun.color.setRGB(1, 0.93 - low * 0.14, 0.80 - low * 0.26);
-  const strength = night ? 0 : 1.1 + 2.1 * Math.max(0, Math.min(1, sunEl / 45));
+  const low = 1 - smoothstep(0, 22, sunEl);                                 // golden and weak near the horizon
+  sun.color.setRGB(1, 0.95 - low * 0.26, 0.86 - low * 0.47);                // deep amber at sunset
+  const strength = (1 - dusk) * (1.2 + 2.0 * smoothstep(0, 45, sunEl));
   setSun(sunDir.clone().multiplyScalar(18), strength);
-  hemi.intensity = night ? 0.1 : (walk.active ? 0.5 : 0.55) * (0.5 + 0.5 * Math.min(1, Math.max(0, sunEl / 30)));
-  renderer.toneMappingExposure = night ? 0.8 : 1.1;
-  G.lights.children.forEach(l => { l.intensity = l.userData.base * (night ? 2.4 : 0.55); });
-  scene.environmentIntensity = night ? 0.12 : 1;
+  hemi.intensity = 0.1 + (1 - dusk) * 0.48;
+  renderer.toneMappingExposure = 1.1 - dusk * 0.3;
+  G.lights.children.forEach(l => { l.intensity = l.userData.base * (0.45 + dusk * 2.1); });   // lamps come up as the sun goes down
+  MAT.led.emissiveIntensity = 1.2 + dusk * 4.5;
+  MAT.lampShade.emissiveIntensity = 0.7 + dusk * 2.4;
+  MAT.spot.emissiveIntensity = 1.5 + dusk * 7;
+  glows.forEach(s => { s.material.opacity = dusk * 0.55; });                 // soft halo around every fitting
+  scene.environmentIntensity = 0.12 + (1 - dusk) * 0.88;
   if (repaintSky) {
-    paintSky(sunDir, night ? PAL_NIGHT : (sunEl < 8 ? PAL_DUSK : PAL_DAY));
+    const pal = dusk < 0.5 ? mixPal(PAL_DAY, PAL_DUSK, dusk * 2) : mixPal(PAL_DUSK, PAL_NIGHT, (dusk - 0.5) * 2);
+    paintSky(sunDir, pal);
     rebuildEnv();
   }
   const el = $('sunInfo');
@@ -1424,8 +1466,8 @@ function dialSet(ev) {
   const dx = ev.clientX - (r.left + r.width / 2), dy = ev.clientY - (r.top + r.height / 2);
   const bearing = (Math.atan2(dx, -dy) * 180 / Math.PI + 360) % 360;
   state.hour = hourFromBearing(bearing); state.night = false;
-  $('hour').value = state.hour; $('bNight').classList.remove('on'); $('bNight').textContent = 'מצב לילה';
-  syncSunUI(); applyLighting(false); scheduleSky();
+  $('bNight').classList.remove('on'); $('bNight').textContent = 'מצב לילה';
+  syncUIHour(); applyLighting(false); scheduleSky();
 }
 {
   const hit = $('dialHit');
@@ -1437,7 +1479,7 @@ function dialSet(ev) {
   $('sunDial').addEventListener('wheel', e => {
     e.preventDefault();
     state.hour = Math.max(4, Math.min(21, state.hour + (e.deltaY > 0 ? 0.5 : -0.5)));
-    state.night = false; $('hour').value = state.hour; syncSunUI(); applyLighting(false); scheduleSky();
+    state.night = false; syncUIHour(); applyLighting(false); scheduleSky();
   }, { passive: false });
 }
 function compass(az) {
@@ -1457,16 +1499,44 @@ $('bNorthReset').onclick = () => {
   state.north = NORTH_PLAN; $('north').value = NORTH_PLAN; syncSunUI(); applyLighting();
   toast('הצפון אופס ל־' + NORTH_PLAN + '° לפי חץ הצפון בתוכנית');
 };
-$('hour').oninput = e => { state.hour = +e.target.value; state.night = false; syncSunUI(); applyLighting(false); scheduleSky(); };
+$('hour').oninput = e => { state.hour = +e.target.value; state.night = false; syncUIHour(); applyLighting(false); scheduleSky(); };
 $('month').oninput = e => { state.month = +e.target.value; syncSunUI(); applyLighting(false); scheduleSky(); };
 $('north').oninput = e => { state.north = +e.target.value; syncSunUI(); applyLighting(false); scheduleSky(); };
-let skyTimer = 0;
-function scheduleSky() { clearTimeout(skyTimer); skyTimer = setTimeout(() => { applyLighting(true); if (pathState.on) { pathState.done = false; pathState.tracer.setScene(scene, camera); } }, 180); }
+let skyTimer = 0, lastSky = 0;
+function scheduleSky() {
+  const now = performance.now();
+  if (now - lastSky > 110) { lastSky = now; applyLighting(true); }           // keep the sky in step while dragging
+  clearTimeout(skyTimer);
+  skyTimer = setTimeout(() => { lastSky = performance.now(); applyLighting(true); if (pathState.on) { pathState.done = false; pathState.tracer.setScene(scene, camera); } }, 160);
+}
+
+/* ---- the day slider: the whole lighting rig glides to the hour you drag to ---- */
+const clock = { target: state.hour, anim: false };
+function setHour(h, smooth = true) {
+  h = Math.max(4, Math.min(23.5, h));
+  state.night = false; $('bNight').classList.remove('on'); $('bNight').textContent = 'מצב לילה';
+  clock.target = h;
+  if (!smooth) { state.hour = h; syncUIHour(); applyLighting(); return; }
+  clock.anim = true;
+}
+function syncUIHour() {
+  $('hour').value = Math.min(21, state.hour); $('timeSlider').value = state.hour;
+  syncSunUI();
+}
+function stepClock(dt) {
+  if (!clock.anim) return;
+  const d = clock.target - state.hour;
+  if (Math.abs(d) < 0.02) { state.hour = clock.target; clock.anim = false; }
+  else state.hour += d * Math.min(1, dt * 7);                                 // eased glide, no jumps
+  syncUIHour(); applyLighting(false); scheduleSky();
+}
+$('timeSlider').oninput = e => setHour(+e.target.value, false);
+$('timeSlider').onchange = e => setHour(+e.target.value, false);
 
 $('bNight').onclick = e => {
   state.night = !state.night;
-  state.hour = state.night ? 21 : 14;
-  $('hour').value = state.hour; syncSunUI();
+  state.hour = state.night ? 22 : 14; clock.target = state.hour;
+  syncUIHour();
   e.currentTarget.classList.toggle('on', state.night);
   e.currentTarget.textContent = state.night ? 'מצב יום' : 'מצב לילה';
   applyLighting();
@@ -1841,6 +1911,7 @@ renderer.setAnimationLoop(now => {
     }
     controls.update();
     }
+  stepClock(dt);
   updateTour(dt);
   renderFrame();
 });
@@ -1876,7 +1947,7 @@ function restoreView() {
   const num = (k, d) => q.has(k) ? +q.get(k) : d;
   state.hour = num('h', state.hour); state.month = num('m', state.month); state.north = num('n', state.north);
   state.night = q.get('ni') === '1';
-  $('hour').value = state.hour; $('month').value = state.month; $('north').value = state.north;
+  $('hour').value = Math.min(21, state.hour); $('timeSlider').value = state.hour; $('month').value = state.month; $('north').value = state.north;
   $('bNight').classList.toggle('on', state.night);
   $('bNight').textContent = state.night ? 'מצב יום' : 'מצב לילה';
   syncSunUI(); applyLighting();
