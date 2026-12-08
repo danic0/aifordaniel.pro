@@ -136,9 +136,9 @@
 <div id="sunPanel" class="hide">
   <div class="row"><label>שעה</label><input id="hour" type="range" min="4" max="21" step="0.5" value="14"><b id="hourVal">14:00</b></div>
   <div class="row"><label>חודש</label><input id="month" type="range" min="1" max="12" step="1" value="6"><b id="monthVal">יוני</b></div>
-  <div class="row"><label>צפון</label><input id="north" type="range" min="0" max="355" step="5" value="0"><b id="northVal">0°</b></div>
+  <div class="row"><label>צפון</label><input id="north" type="range" min="0" max="355" step="5" value="80"><b id="northVal">80°</b></div>
   <div id="sunInfo"></div>
-  <div class="hintline">כיוון הצפון לא מופיע בתוכניות. סובב את "צפון" עד שהשמש נופלת כמו שאתה מכיר מהדירה.</div>
+  <div class="hintline">הצפון נקבע לפי חץ הצפון בתוכנית הקומה של מגרש 126 (דיוק של כמה מעלות). אפשר לכוונן.</div>
 </div>
 <div id="bar">
   <button id="bIso" class="on">מבט אלכסוני</button>
@@ -1192,7 +1192,7 @@ $('bTop').onclick = () => { if (walk.active) exitWalk(); setActive('bTop'); flyT
 $('bEnt').onclick = () => { if (walk.active) exitWalk(); setActive('bEnt'); flyTo(new THREE.Vector3(6, 4.5, 12)); };
 /* ---- lighting presets: day / night x dollhouse / walk ---- */
 const KG = { lat: 31.61, lon: 34.77 };                  // Kiryat Gat
-state.hour = 14; state.month = 6; state.north = 0; state.night = false;
+state.hour = 14; state.month = 6; state.north = 80; state.night = false;   // north from the floor plan's north arrow: plan-right, tilted ~10 deg up
 const sunDir = new THREE.Vector3(6, 14, 9).normalize();
 let sunAz = 0, sunEl = 45;
 
