@@ -78,19 +78,23 @@
              border-radius: 50%; background: rgba(255,255,255,.75); box-shadow: 0 2px 8px rgba(0,0,0,.35); }
   #bPanel { position: fixed; top: 12px; right: 12px; display: none; z-index: 7; }
 
-  /* ---- phones and small tablets ---- */
+  /* ---- phones and small tablets (kept last so these win) ---- */
   @media (max-width: 820px), (pointer: coarse) and (max-width: 1100px) {
-    #bPanel { display: block; }
-    #panel { top: 56px; right: 10px; left: 10px; width: auto; max-height: 62%; font-size: 14px; }
+    #bPanel { display: block; top: 76px; }
+    #panel { top: 120px; right: 10px; left: 10px; width: auto; max-height: 56%; font-size: 14px; }
     #panel.hide { display: none; }
     #hint { display: none; }
+    #timeBar { top: 10px; left: 10px; right: 10px; width: auto; transform: none; padding: 7px 12px 4px; }
+    #sunDial { top: 76px; left: 10px; width: 104px; }
+    #sunDial svg { width: 104px; height: 104px; }
+    #sunPanel { bottom: 90px; left: 10px; right: 10px; width: auto; }
+    #walkHint { top: auto; bottom: calc(150px + env(safe-area-inset-bottom)); font-size: 12px; max-width: 92%; }
+    #toast { top: 76px; font-size: 14px; }
     #bar { bottom: calc(10px + env(safe-area-inset-bottom)); left: 0; right: 0; transform: none; max-width: 100%;
            flex-wrap: nowrap; overflow-x: auto; justify-content: flex-start; padding: 4px 10px; gap: 7px;
            scrollbar-width: none; -webkit-overflow-scrolling: touch; }
     #bar::-webkit-scrollbar { display: none; }
     #bar button, #bar select { flex: none; padding: 11px 15px; font-size: 14px; }
-    #walkHint { font-size: 12px; max-width: 92%; }
-    #toast { top: 60px; font-size: 14px; }
   }
 </style>
 <script type="importmap">
