@@ -1,7 +1,9 @@
 {
     "name": "עמלות",
     "short_name": "עמלות",
-    "start_url": ".",
+    "id": "/commissions/",
+    "scope": "/commissions/",
+    "start_url": "/commissions/",
     "display": "standalone",
     "background_color": "#162C5C",
     "theme_color": "#162C5C",
