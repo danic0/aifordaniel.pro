@@ -34,8 +34,8 @@
   <link rel="preconnect" href="https://firestore.googleapis.com" crossorigin>
   <link rel="preconnect" href="https://identitytoolkit.googleapis.com" crossorigin>
   <style>
-    html,body{margin:0;height:100%;background:#F4F6FA}
-    #splash{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;background:#F4F6FA;z-index:99999;
+    html,body{margin:0;height:100%;background:#F6F5F2}
+    #splash{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;background:#F6F5F2;z-index:99999;
       transition:opacity .4s ease}
     #splash.done{opacity:0;pointer-events:none}
     #splash .mark{position:relative;flex:none;width:240px;height:65px;animation:appear .5s ease both}
@@ -44,6 +44,7 @@
     #splash .fill{animation:fill 1.9s cubic-bezier(.65,0,.35,1) infinite}
     @keyframes appear{from{opacity:0}to{opacity:1}}
     @keyframes fill{0%{clip-path:inset(0 100% 0 0)}65%,82%{clip-path:inset(0 0 0 0);opacity:1}100%{clip-path:inset(0 0 0 0);opacity:0}}
+    @media (prefers-color-scheme: dark){html,body,#splash{background:#131312}#splash .fill{filter:brightness(1.5)}#splash .ghost{filter:grayscale(1) invert(1);opacity:.2}}
     @media (prefers-reduced-motion: reduce){#splash .fill{animation:none}}
   </style>
   <title>עמלות</title>
