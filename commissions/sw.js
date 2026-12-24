@@ -1,13 +1,13 @@
 // Keeps the commissions app on the device. Built by tools/make_sw.py, which fills in
 // the version and the SHA-256 of every file. A file is stored only if it matches its
 // hash, so a half-published release can never be mixed with an older one.
-const VERSION = '1.11.1+32-756278a7';
+const VERSION = '1.12.0+33-9aec77b4';
 const FILES = {
  "assets/AssetManifest.bin": "dacb9e8a6327b507ce89a325c9fd66a43deff9238f116ef25f490798e97e2edc",
  "assets/AssetManifest.bin.json": "f384fe5ff50d25a1f81708e0435f6be759533ca2ba52d572c1213882333ce8ac",
  "assets/FontManifest.json": "9759d9922f1d85e1ce6598fc6a9e1d3a120e4a248fcef38614c1ae12b6a51384",
  "assets/assets/fonts/NotoSansHebrew-Medium.ttf": "d13aada423b8c5671b7357793cdd6a6877d86308fb8d170192deca349cac4ccb",
- "assets/assets/fonts/NotoSansHebrew-Regular.ttf": "7ef36a2c3593758cdb622e1bdef4f84523e92fbc3ccc667438dd80ff54c2de88",
+ "assets/assets/fonts/NotoSansHebrew-Regular.ttf": "e9f7f0c9f42e81bb8b6cf600968448b819dc483c2f704a0e914a7dadadc99498",
  "assets/assets/fonts/NotoSansHebrew-SemiBold.ttf": "9abe8cafd04882a1733438a853b6933268f56680dc45eee1497ebb95b5f38216",
  "assets/assets/images/accessory_battery.jpg": "ec5e1184fd0e19416e0d967af74fe55607da8cdb5f1c7d69bfd3d9b0b7365940",
  "assets/assets/images/add_badge.jpg": "285e2fba8ef721f2efd1860e6712b1bc8e92e5c713628b36c7ea85184b9630b8",
@@ -27,7 +27,7 @@ const FILES = {
  "favicon.png": "9ee406fb6926e1fb6adcf824d4d701ef828e1ebb6673d0f75272b18aea34dae2",
  "flutter_bootstrap.js": "40ade040e2f0b20f6ac3b155db4e3e89e5c6d582bfe47ebf3866cd7cafdb903d",
  "index.html": "2c52c8711f76762c91de498360858139f5a5cabcf7574650a4ad8f38f572b531",
- "main.dart.js": "6b6b18bc5311413d0fa6bd28b06d1b1ffb726effe65d495aa251af82ab8a2462",
+ "main.dart.js": "de54893468cf98ad53736b3336cff9148681bc4bc68b8d3d8904d2327d21ad93",
  "manifest.json": "3306e0b370f2a704f87a2d77fcf7c70846788400fda7e26bc4c7e18d43e1ca14",
  "sqlite3.wasm": "922a76b182b6af69b030c8e2fdd3283ecc8e827248b20e4b1f3f3db170b52117"
 };
