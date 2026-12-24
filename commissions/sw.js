@@ -1,7 +1,7 @@
 // Keeps the commissions app on the device. Built by tools/make_sw.py, which fills in
 // the version and the SHA-256 of every file. A file is stored only if it matches its
 // hash, so a half-published release can never be mixed with an older one.
-const VERSION = '1.9.1+26-a252b26e';
+const VERSION = '1.9.2+27-0219d4bb';
 const FILES = {
  "assets/AssetManifest.bin": "dacb9e8a6327b507ce89a325c9fd66a43deff9238f116ef25f490798e97e2edc",
  "assets/AssetManifest.bin.json": "f384fe5ff50d25a1f81708e0435f6be759533ca2ba52d572c1213882333ce8ac",
@@ -16,7 +16,7 @@ const FILES = {
  "assets/assets/images/scooter_classic.jpg": "6c880093b86f317bfcfe3ee453cc4edd98810a69830a7b40c4609f604504ced9",
  "assets/assets/images/scooter_sport.jpg": "5bf73714c871ef7df0b87d778bad3aa5f318e5004e19c2671526c18fe401546b",
  "assets/fonts/MaterialIcons-Regular.otf": "d9bad7f2677571a9c5586bb96a9fd3769a1c7742771f0165f3f9d088df89c1e1",
- "assets/packages/cupertino_icons/assets/CupertinoIcons.ttf": "9a1fa49b1c48ba865696d0885af438efc3bd47fe219bc27beedda0ab3510a6c3",
+ "assets/packages/cupertino_icons/assets/CupertinoIcons.ttf": "dfb51c7c0f1a43ff24401d77a59d1f118421334cdb49e9d0a3617385aa41b122",
  "assets/shaders/ink_sparkle.frag": "2dca5ab93d4ec29e963f996f3916320ba60825e9537dfb149a68008c7a16b026",
  "assets/shaders/stretch_effect.frag": "ab412f07a5b9b50b67a885b24dbe16929738ae28630407d6490c924caf0a3220",
  "canvaskit/canvaskit.js": "7361b744487f98262f77ac507006b3eae37830430048ab7811a626b79f34a52c",
@@ -27,7 +27,7 @@ const FILES = {
  "favicon.png": "9ee406fb6926e1fb6adcf824d4d701ef828e1ebb6673d0f75272b18aea34dae2",
  "flutter_bootstrap.js": "40ade040e2f0b20f6ac3b155db4e3e89e5c6d582bfe47ebf3866cd7cafdb903d",
  "index.html": "f61f97806418ebb33860b41ca6bcb5990999ea2c58b07469a9ad09c97e6e22fe",
- "main.dart.js": "c51d5e1114f71a33cff75665f2925ac07098dd376797bf97706d789474a7def3",
+ "main.dart.js": "b0743ff19c533ed85b5e6e3eeb76b846b08506a9d28231b6cc3757f7481366cf",
  "manifest.json": "038377172a1d6049d646ffbb7153cc8bfebe00b583114eb66bcf7c163dcfc0a3",
  "sqlite3.wasm": "922a76b182b6af69b030c8e2fdd3283ecc8e827248b20e4b1f3f3db170b52117"
 };
