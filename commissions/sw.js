@@ -1,7 +1,7 @@
 // Keeps the commissions app on the device. Built by tools/make_sw.py, which fills in
 // the version and the SHA-256 of every file. A file is stored only if it matches its
 // hash, so a half-published release can never be mixed with an older one.
-const VERSION = '1.9.2+27-0219d4bb';
+const VERSION = '1.9.3+28-25a1e078';
 const FILES = {
  "assets/AssetManifest.bin": "dacb9e8a6327b507ce89a325c9fd66a43deff9238f116ef25f490798e97e2edc",
  "assets/AssetManifest.bin.json": "f384fe5ff50d25a1f81708e0435f6be759533ca2ba52d572c1213882333ce8ac",
@@ -27,7 +27,7 @@ const FILES = {
  "favicon.png": "9ee406fb6926e1fb6adcf824d4d701ef828e1ebb6673d0f75272b18aea34dae2",
  "flutter_bootstrap.js": "40ade040e2f0b20f6ac3b155db4e3e89e5c6d582bfe47ebf3866cd7cafdb903d",
  "index.html": "f61f97806418ebb33860b41ca6bcb5990999ea2c58b07469a9ad09c97e6e22fe",
- "main.dart.js": "b0743ff19c533ed85b5e6e3eeb76b846b08506a9d28231b6cc3757f7481366cf",
+ "main.dart.js": "8e0c20fc394f302c315814e2c511c1ca337028a4556e672f0a3b0bf7b12ceae2",
  "manifest.json": "038377172a1d6049d646ffbb7153cc8bfebe00b583114eb66bcf7c163dcfc0a3",
  "sqlite3.wasm": "922a76b182b6af69b030c8e2fdd3283ecc8e827248b20e4b1f3f3db170b52117"
 };
