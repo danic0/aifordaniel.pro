@@ -35,8 +35,5 @@ if (!window._flutter) {
 }
 _flutter.buildConfig = {"engineRevision":"4c525dac5ebe5971c5708ef73558ed8edcf4a362","builds":[{"compileTarget":"dart2js","renderer":"canvaskit","mainJsPath":"main.dart.js"}],"useLocalCanvasKit":true};
 
-_flutter.loader.load({
-  serviceWorkerSettings: {
-    serviceWorkerVersion: "1001067565" /* Flutter's service worker is deprecated and will be removed in a future Flutter release. */
-  }
-});
+// No service worker settings here: ours is sw.js, registered in index.html.
+_flutter.loader.load();
