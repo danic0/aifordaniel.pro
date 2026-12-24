@@ -31,6 +31,7 @@
   <!-- Favicon -->
   <link rel="icon" type="image/png" href="favicon.png"/>
 
+  <link rel="preload" href="main.dart.js" as="script">
   <link rel="preconnect" href="https://firestore.googleapis.com" crossorigin>
   <link rel="preconnect" href="https://identitytoolkit.googleapis.com" crossorigin>
   <style>
@@ -60,6 +61,23 @@
       window.addEventListener('flutter-first-frame', hide);
       document.addEventListener('flutter-first-frame', hide);
       setTimeout(hide, 20000);
+
+      // sw.js keeps the app on the phone: it opens at once and without a network,
+      // and a new version is fetched in the background for the next opening.
+      if ('serviceWorker' in navigator) {
+        var ready = false;
+        function register() {
+          if (ready) return; ready = true;
+          navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then(function (reg) {
+            var last = Date.now();
+            document.addEventListener('visibilitychange', function () {
+              if (document.visibilityState === 'visible' && Date.now() - last > 1800000) { last = Date.now(); reg.update().catch(function () {}); }
+            });
+          }).catch(function () {});
+        }
+        window.addEventListener('flutter-first-frame', function () { setTimeout(register, 1500); });
+        setTimeout(register, 15000);
+      }
     })();
   </script>
     <!--
