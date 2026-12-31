@@ -1,5 +1,5 @@
 const SALT = '030feecc7b45ab1abebf6ddba8b6687f', KEY = '072a9266b14cf294f0addc785cad8826c7570676d954e438aa0a282d5535115c';
-const VISIT = 5 * 60 * 1000, T0 = 'peek_t', OPEN = 'peek_k';
+const VISIT = 2 * 60 * 1000, T0 = 'peek_t', OPEN = 'peek_k';
 const $ = id => document.getElementById(id);
 
 /* the first entry is remembered in two places, so a refresh does not start a new visit */

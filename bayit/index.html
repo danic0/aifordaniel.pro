@@ -7,7 +7,7 @@
 <meta name="referrer" content="no-referrer">
 <meta name="theme-color" content="#d9d3c9">
 <meta property="og:title" content="הצצה לבית">
-<meta property="og:description" content="חמש דקות להסתובב בבית, ואז הדלת נסגרת">
+<meta property="og:description" content="שתי דקות להסתובב בבית, ואז הדלת נסגרת">
 <meta property="og:image" content="https://aifordaniel.pro/bayit/cover.jpg">
 <title>הצצה לבית</title>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/rubik@5/400.css">
@@ -29,13 +29,13 @@
 
 <section id="intro">
   <h1>הצצה לבית</h1>
-  <p>יש לכם חמש דקות להסתובב. אחר כך האור כבה והדלת נסגרת</p>
+  <p>יש לכם שתי דקות להסתובב. אחר כך האור כבה והדלת נסגרת</p>
   <button id="enter" class="primary" disabled><span id="load">מדליקים את האור</span></button>
 </section>
 
 <div id="clock" role="timer" hidden>
   <svg viewBox="0 0 24 32" width="18" height="24" aria-hidden="true"><rect x="1" y="1" width="22" height="30" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.5"/><path id="leaf" fill="currentColor"/></svg>
-  <bdi id="left" dir="ltr">5:00</bdi>
+  <bdi id="left" dir="ltr">2:00</bdi>
 </div>
 <div id="said" class="sr" aria-live="polite"></div>
 
@@ -49,13 +49,13 @@
 <section id="lock" hidden aria-labelledby="lockT">
   <form id="form">
     <h2 id="lockT">הדלת נסגרה</h2>
-    <p>חמש הדקות נגמרו. כדי להמשיך להסתובב צריך סיסמה</p>
+    <p>שתי הדקות נגמרו. כדי להמשיך להסתובב צריך סיסמה</p>
     <label for="pw">סיסמה</label>
     <input id="pw" type="password" autocomplete="off" autocapitalize="none" spellcheck="false" dir="ltr">
     <button class="primary" id="open">פתיחה</button>
     <div id="err" role="alert"></div>
   </form>
 </section>
-<script type="module" src="door.js"></script>
+<script type="module" src="door.js?v=2"></script>
 </body>
 </html>
