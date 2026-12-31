@@ -15,7 +15,8 @@ const me = new URLSearchParams(location.search).get('me'); if (me === '1' || me 
 function note(e) {
   if (location.hostname !== 'aifordaniel.pro' || box.get('peek_me') === '1') return;
   let v = box.get('peek_v'); if (!/^[0-9a-f]{16}$/.test(v || '')) { v = [...crypto.getRandomValues(new Uint8Array(8))].map(b => b.toString(16).padStart(2, '0')).join(''); box.set('peek_v', v); }
-  fetch('https://ntfy.sh/hz-7cb7da9f31a2f9d2d603', { method: 'POST', body: JSON.stringify({ v, e, d: matchMedia('(pointer: coarse)').matches ? 'phone' : 'desktop' }), keepalive: true }).catch(() => {});
+  fetch('https://qvibizfwjcxrmrxdcpse.supabase.co/rest/v1/bayit_visits', { method: 'POST', keepalive: true, headers: { apikey: 'sb_publishable_Wx7w1psSEU7A5CYq_RwFrg_QOFg5ssa', 'Content-Type': 'application/json', Prefer: 'return=minimal' },
+    body: JSON.stringify({ v, e, d: matchMedia('(pointer: coarse)').matches ? 'phone' : 'desktop' }) }).catch(() => {});
 }
 
 async function derive(pw) {
