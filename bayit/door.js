@@ -10,6 +10,14 @@ const box = {
 let free = box.get(OPEN) === KEY, start = +box.get(T0) || 0, house = null, shut = false, tick = 0;
 const left = () => { const p = Date.now() - start; return p < 0 ? 0 : VISIT - p; };
 
+/* visit counter: a random number per browser and what happened. No name, no address. ?me=1 leaves this browser out, ?me=0 counts it again */
+const me = new URLSearchParams(location.search).get('me'); if (me === '1' || me === '0') { box.set('peek_me', me); history.replaceState(null, '', location.pathname); }
+function note(e) {
+  if (location.hostname !== 'aifordaniel.pro' || box.get('peek_me') === '1') return;
+  let v = box.get('peek_v'); if (!/^[0-9a-f]{16}$/.test(v || '')) { v = [...crypto.getRandomValues(new Uint8Array(8))].map(b => b.toString(16).padStart(2, '0')).join(''); box.set('peek_v', v); }
+  fetch('https://ntfy.sh/hz-7cb7da9f31a2f9d2d603', { method: 'POST', body: JSON.stringify({ v, e, d: matchMedia('(pointer: coarse)').matches ? 'phone' : 'desktop' }), keepalive: true }).catch(() => {});
+}
+
 async function derive(pw) {
   const raw = await crypto.subtle.importKey('raw', new TextEncoder().encode(pw), 'PBKDF2', false, ['deriveBits']);
   const salt = Uint8Array.from(SALT.match(/../g), h => parseInt(h, 16));
@@ -18,7 +26,7 @@ async function derive(pw) {
 }
 
 function close() {
-  if (shut || free) return; shut = true; clearInterval(tick);
+  if (shut || free) return; shut = true; clearInterval(tick); if (house) note('end');
   document.body.className = 'shut'; $('clock').hidden = $('bar').hidden = $('intro').hidden = true;
   $('stage').style.opacity = 0; document.body.style.background = '#17181b';            // the light goes out first, then the door
   setTimeout(() => { if (house) house.dispose(); house = null; $('lock').hidden = false; $('pw').focus(); }, house ? 1600 : 0);
@@ -32,7 +40,7 @@ function count() {
   const say = s <= 30 ? 'נשארו 30 שניות' : s <= 60 ? 'נשארה דקה' : ''; if (say !== said) $('said').textContent = said = say;
 }
 function begin() {
-  if (!free) { if (!start) { start = Date.now(); box.set(T0, start); } $('clock').hidden = false; count(); tick = setInterval(count, 250); if (shut) return; }
+  if (!free) { if (!start) { start = Date.now(); box.set(T0, start); note('enter'); } else note('back'); $('clock').hidden = false; count(); tick = setInterval(count, 250); if (shut) return; } else note('back');
   $('intro').hidden = true; document.body.classList.remove('intro'); $('bar').hidden = false; house.enter();
 }
 for (const ev of ['pageshow', 'visibilitychange', 'focus']) addEventListener(ev, () => { if (start && !free && left() <= 0) close(); });
@@ -42,9 +50,10 @@ $('form').onsubmit = async e => {
   b.disabled = true; b.textContent = 'בודק'; $('err').textContent = '';
   let ok = false; try { ok = await derive(v) === KEY; } catch (err) {}
   b.disabled = false; b.textContent = 'פתיחה';
-  if (ok) { box.set(OPEN, KEY); location.reload(); } else { $('err').textContent = 'הסיסמה לא נכונה'; $('pw').select(); }
+  if (ok) { box.set(OPEN, KEY); note('unlock'); setTimeout(() => location.reload(), 300); } else { $('err').textContent = 'הסיסמה לא נכונה'; $('pw').select(); }
 };
 
+note('open');
 if (start && !free && left() <= 0) close();                                             // nothing of the house is loaded after the visit
 else {
   if (free) document.querySelector('#intro p').textContent = 'הדלת פתוחה, אפשר להישאר כמה שרוצים';
