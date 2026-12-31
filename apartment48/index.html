@@ -1,4 +1,63 @@
 <!DOCTYPE html>
-<html lang="he" dir="rtl"><head><meta charset="utf-8"><meta name="robots" content="noindex, nofollow, noarchive"><title>כניסה</title>
-<script>location.replace("/dira/" + location.search + location.hash)</script>
-<noscript><meta http-equiv="refresh" content="0;url=/dira/"></noscript></head><body></body></html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow, noarchive">
+<meta name="referrer" content="no-referrer">
+<meta name="theme-color" content="#17181b">
+<title>כניסה</title>
+<style>
+* { box-sizing: border-box; }
+html, body { margin: 0; min-height: 100%; background: #17181b; color: #f1ede6; font: 400 16px/1.5 Rubik, "Segoe UI", Arial, sans-serif; }
+body { min-height: 100dvh; display: grid; place-items: center; padding: 24px; }
+form { width: min(320px, 100%); }
+h1 { margin: 0 0 24px; font-size: 32px; line-height: 1.2; font-weight: 500; }
+label { display: block; margin-bottom: 8px; font-size: 14px; color: #b5aea3; }
+input, button { width: 100%; height: 48px; border-radius: 8px; font: inherit; }
+input { padding: 0 16px; border: 1px solid #4a4742; background: #222327; color: #fff; font-size: 18px; }
+button { margin-top: 12px; border: 0; background: #a4502b; color: #fff; font-weight: 500; cursor: pointer; transition: background-color .15s; }
+button:hover { background: #8c4222; }
+button:disabled { background: #57524b; cursor: default; }
+:focus-visible { outline: 2px solid #e2a184; outline-offset: 2px; }
+#err { min-height: 24px; margin-top: 12px; color: #f0a184; font-size: 14px; }
+[hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<form id="f" hidden>
+  <h1>צריך סיסמה</h1>
+  <label for="p">סיסמה</label>
+  <input id="p" type="password" autocomplete="current-password" autocapitalize="none" spellcheck="false" dir="ltr">
+  <button id="b">כניסה</button>
+  <div id="err" role="alert"></div>
+</form>
+<noscript>צריך להפעיל JavaScript כדי להיכנס</noscript>
+<script>
+const L = {"id": "dira", "salt": "78298878e68bb5615b07994792594c62", "n": 600000, "key": "eda8bcaa8cbaf9cb922ff83c06d07b3d33757940a6af074c5871e83ac063ebcaf3481aafca74ebd56268e38c4beaef89ab91d22d5a789d6e0e52685d", "one": null};
+const $ = i => document.getElementById(i), hex = h => Uint8Array.from(h.match(/../g), x => parseInt(x, 16)), S = crypto.subtle;
+const dec = async (k, d) => new Uint8Array(await S.decrypt({ name: 'AES-GCM', iv: d.subarray(0, 12) }, await S.importKey('raw', k, 'AES-GCM', false, ['decrypt']), d.subarray(12)));
+const get = async u => { const r = await fetch(u, { cache: 'no-cache' }); if (!r.ok) throw new Error(u); return new Uint8Array(await r.arrayBuffer()); };
+const idb = f => new Promise((ok, no) => { const o = indexedDB.open('door_' + L.id, 1); o.onupgradeneeded = () => o.result.createObjectStore('k'); o.onerror = () => no(o.error); o.onsuccess = () => { const t = o.result.transaction('k', 'readwrite'), q = f(t.objectStore('k')); t.oncomplete = () => { o.result.close(); ok(q.result); }; t.onerror = () => no(t.error); }; });
+async function unwrap(pw) {
+  const b = await S.importKey('raw', new TextEncoder().encode(pw.toLowerCase().replace(/[^a-z0-9]/g, '')), 'PBKDF2', false, ['deriveBits']);
+  return dec(new Uint8Array(await S.deriveBits({ name: 'PBKDF2', hash: 'SHA-256', salt: hex(L.salt), iterations: L.n }, b, 256)), hex(L.key));
+}
+async function enter(k) {
+  if (L.one) { const h = new TextDecoder().decode(await dec(k, await get(L.one))); document.open(); document.write(h); document.close(); return; }
+  await dec(k, await get('m.bin'));                       // an old key stops here
+  if (!('serviceWorker' in navigator)) throw new Error('sw');
+  await navigator.serviceWorker.register('sw.js', { scope: './', updateViaCache: 'none' }); await navigator.serviceWorker.ready;
+  const n = +(sessionStorage.getItem('door') || 0); if (n > 3) { sessionStorage.removeItem('door'); throw new Error('sw'); }
+  sessionStorage.setItem('door', n + 1); location.reload();
+}
+$('f').onsubmit = async e => {
+  e.preventDefault(); const b = $('b'); if (!$('p').value || b.disabled) return; b.disabled = true; b.textContent = 'פותח'; $('err').textContent = '';
+  let k; try { k = await unwrap($('p').value); } catch (x) { $('err').textContent = 'הסיסמה לא נכונה'; b.disabled = false; b.textContent = 'כניסה'; $('p').select(); return; }
+  try { try { await idb(s => s.put(k, 'k')); } catch (x) { if (!L.one) throw new Error('sw'); } sessionStorage.removeItem('door'); await enter(k); }
+  catch (x) { $('err').textContent = x.message === 'sw' ? 'הדפדפן הזה לא תומך. לנסות ב-Chrome או Safari, לא בגלישה פרטית' : 'לא נטען. לנסות שוב'; b.disabled = false; b.textContent = 'כניסה'; }
+};
+(async () => { try { const k = await idb(s => s.get('k')); if (k) { await enter(k); return; } } catch (x) {} $('f').hidden = false; $('p').focus(); })();
+</script>
+</body>
+</html>

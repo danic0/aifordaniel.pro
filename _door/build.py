@@ -1,5 +1,5 @@
 """Encrypts the private pages. usage: build.py <src> <site> <keys.json>
-src/home -> one encrypted file opened by /index.html;  src/dira -> /dira/ (every file encrypted, opened by a service worker).
+src/home -> one encrypted file opened by /index.html;  src/dira -> /apartment48/ (every file encrypted, opened by a service worker).
 keys.json holds the passwords and keys. It must never enter the public repo."""
 import sys, os, re, json, base64, hmac, hashlib, secrets, shutil, mimetypes
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
@@ -25,7 +25,7 @@ h = re.sub(r'\b(?:assets|img)/[\w.-]+\.(?:webp|jpg|png)', lambda m: 'data:%s;bas
 assert not re.search(r'gate\.js|"(?:sc|img|assets)/', h)
 open(SITE + '/home.bin', 'wb').write(seal(bytes.fromhex(keys['home']['key']), h.encode())); open(SITE + '/index.html', 'w', encoding='utf-8').write(door('home', 'home.bin'))
 # dira
-out = SITE + '/dira'; shutil.rmtree(out, ignore_errors=True); os.makedirs(out + '/d'); k = bytes.fromhex(keys['dira']['key']); man = {}
+out = SITE + '/apartment48'; shutil.rmtree(out, ignore_errors=True); os.makedirs(out + '/d'); k = bytes.fromhex(keys['dira']['key']); man = {}
 for r, _, fs in os.walk(SRC + '/dira'):
     for f in fs:
         p = os.path.join(r, f); rel = os.path.relpath(p, SRC + '/dira'); d = rd(p)
@@ -36,4 +36,6 @@ for r, _, fs in os.walk(SRC + '/dira'):
 open(out + '/m.bin', 'wb').write(seal(k, json.dumps(man).encode())); open(out + '/index.html', 'w', encoding='utf-8').write(door('dira'))
 open(out + '/sw.js', 'w', encoding='utf-8').write(open(HERE + '/sw.js', encoding='utf-8').read().replace('/*ID*/', 'dira'))
 os.makedirs(out + '/gallery'); open(out + '/gallery/index.html', 'w').write('<!DOCTYPE html><meta charset="utf-8"><meta name="robots" content="noindex"><meta http-equiv="refresh" content="0;url=../">')
+for p, t in (('/dira', '/apartment48/'), ('/dira/gallery', '/apartment48/gallery/')):   # the address used for a few hours
+    os.makedirs(SITE + p, exist_ok=True); open(SITE + p + '/index.html', 'w', encoding='utf-8').write(f'<!DOCTYPE html><html lang="he" dir="rtl"><head><meta charset="utf-8"><meta name="robots" content="noindex"><title>כניסה</title><script>location.replace("{t}" + location.search + location.hash)</script></head><body></body></html>\n')
 print(len(man), 'files')
