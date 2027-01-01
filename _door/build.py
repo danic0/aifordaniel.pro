@@ -36,6 +36,7 @@ for r, _, fs in os.walk(SRC + '/dira'):
 open(out + '/m.bin', 'wb').write(seal(k, json.dumps(man).encode())); open(out + '/index.html', 'w', encoding='utf-8').write(door('dira'))
 open(out + '/sw.js', 'w', encoding='utf-8').write(open(HERE + '/sw.js', encoding='utf-8').read().replace('/*ID*/', 'dira'))
 os.makedirs(out + '/gallery'); open(out + '/gallery/index.html', 'w').write('<!DOCTYPE html><meta charset="utf-8"><meta name="robots" content="noindex"><meta http-equiv="refresh" content="0;url=../">')
+os.makedirs(out + '/design'); open(out + '/design/index.html', 'w').write('<!DOCTYPE html><meta charset="utf-8"><meta name="robots" content="noindex"><meta http-equiv="refresh" content="0;url=../">')   # without the key, back to the door
 for p, t in (('/dira', '/apartment48/'), ('/dira/gallery', '/apartment48/gallery/')):   # the address used for a few hours
     os.makedirs(SITE + p, exist_ok=True); open(SITE + p + '/index.html', 'w', encoding='utf-8').write(f'<!DOCTYPE html><html lang="he" dir="rtl"><head><meta charset="utf-8"><meta name="robots" content="noindex"><title>כניסה</title><script>location.replace("{t}" + location.search + location.hash)</script></head><body></body></html>\n')
 print(len(man), 'files')
